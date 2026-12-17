@@ -1,0 +1,272 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Core\Auth;
+use App\Core\Controller;
+use App\Core\Database;
+use App\Core\Request;
+use App\Core\Response;
+use App\Core\Validator;
+use App\Models\Buyer;
+use App\Models\Payment;
+use App\Models\Product;
+use App\Models\Sale;
+use App\Services\ActivityLogger;
+use App\Services\PaymentService;
+
+final class SaleController extends Controller
+{
+    public function index(Request $request): void
+    {
+        $search = $request->str('q');
+        $buyerId = $request->int('buyer_id');
+        $deliveryStatus = $request->str('delivery_status');
+        $paymentStatus = $request->str('payment_status');
+        $page = max(1, $request->int('page', 1));
+        $perPage = 15;
+
+        $result = Sale::paginate($search, $buyerId, $deliveryStatus, $paymentStatus, $page, $perPage);
+        $pagination = $this->pagination($result['total'], $page, $perPage);
+        $form = $this->takeFormState();
+
+        // Mode ubah (?edit=ID): hanya invoice yang belum memiliki surat jalan.
+        $editing = null;
+        $editingItems = [];
+        $editId = $request->int('edit');
+        if ($editId > 0 && Auth::can('sales.manage')) {
+            $candidate = Sale::find($editId);
+            if ($candidate === null) {
+                $this->flash('error', 'Invoice tidak ditemukan.');
+                $this->redirectRoute('sales');
+            }
+            if ($candidate['delivery_status'] !== 'pending') {
+                $this->flash('error', 'Invoice ' . $candidate['invoice_no'] . ' sudah memiliki surat jalan sehingga tidak dapat diubah.');
+                $this->redirectRoute('sales.show', ['id' => $editId]);
+            }
+            $editing = $candidate;
+            $editingItems = array_map(static fn (array $it): array => [
+                'product_id' => (int) $it['product_id'],
+                'qty'        => (int) $it['qty'],
+                'unit_price' => (float) $it['unit_price'],
+            ], Sale::items($editId));
+        }
+        if ($editing !== null && $form['old'] === []) {
+            $form = [
+                'old' => [
+                    'buyer_id'   => (string) $editing['buyer_id'],
+                    'sale_date'  => $editing['sale_date'],
+                    'due_date'   => (string) ($editing['due_date'] ?? ''),
+                    'discount'   => (string) (0 + $editing['discount']),
+                    'price_type' => $editing['price_type'],
+                    'notes'      => (string) ($editing['notes'] ?? ''),
+                    'items'      => $editingItems,
+                ],
+                'errors' => $form['errors'],
+            ];
+        }
+
+        $this->render('sales/index', [
+            'editing' => $editing,
+            'title' => 'Penjualan & Invoice',
+            'activeRoute' => 'sales',
+            'sales' => $result['rows'],
+            'pagination' => $pagination,
+            'search' => $search,
+            'buyerId' => $buyerId,
+            'deliveryStatus' => $deliveryStatus,
+            'paymentStatus' => $paymentStatus,
+            'buyers' => Buyer::all(true),
+            'products' => Product::all(true),
+            'old' => $form['old'],
+            'errors' => $form['errors'],
+            'canManage' => Auth::can('sales.manage'),
+            'showCost' => Auth::can('cost.view') || Auth::isOwnerOrAdmin(),
+        ]);
+    }
+
+    public function show(Request $request): void
+    {
+        $id = $request->int('id');
+        $sale = Sale::find($id);
+        if (!$sale) {
+            $this->flash('error', 'Invoice tidak ditemukan.');
+            $this->redirectRoute('sales');
+        }
+
+        $form = $this->takeFormState();
+
+        $this->render('sales/show', [
+            'title' => 'Detail Invoice ' . $sale['invoice_no'],
+            'activeRoute' => 'sales',
+            'sale' => $sale,
+            'items' => Sale::items($id),
+            'payments' => Payment::forReference(PaymentService::TYPE_SALE, $id),
+            'deliveries' => Sale::deliveries($id),
+            'canManage' => Auth::can('sales.manage'),
+            'canPay' => Auth::can('payments.manage'),
+            'canDeliver' => Auth::can('deliveries.manage'),
+            'old' => $form['old'],
+            'errors' => $form['errors'],
+        ]);
+    }
+
+    public function store(Request $request): void
+    {
+        $data = $this->payload($request);
+        [$items, $itemErrors] = $this->parseItems($request);
+        $errors = $this->validate($data, $items);
+        foreach ($itemErrors as $field => $message) {
+            $errors[$field] = $message;
+        }
+        if ($errors === [] && $items === []) {
+            $errors['items'] = 'Tambahkan minimal satu barang pada invoice.';
+        }
+        if ($errors !== []) {
+            Response::redirectWithErrors('sales', [], array_merge($data, ['items' => $items]), $errors);
+        }
+
+        $id = Sale::create($data, $items, Auth::id());
+        $sale = Sale::find($id);
+        ActivityLogger::log('sale.create', 'Buat invoice ' . ($sale['invoice_no'] ?? '#' . $id) . ' total ' . rupiah($sale['total_amount'] ?? 0));
+        $this->flash('success', 'Invoice ' . ($sale['invoice_no'] ?? '') . ' berhasil dibuat. Stok belum berkurang — kirim barang lewat Surat Jalan.');
+        $this->redirectRoute('sales.show', ['id' => $id]);
+    }
+
+    public function update(Request $request): void
+    {
+        $id = $request->int('id');
+        $sale = Sale::find($id);
+        if (!$sale) {
+            $this->flash('error', 'Invoice tidak ditemukan.');
+            $this->redirectRoute('sales');
+        }
+        if ($sale['delivery_status'] !== 'pending') {
+            $this->flash('error', 'Invoice sudah memiliki surat jalan sehingga tidak dapat diubah.');
+            $this->redirectRoute('sales.show', ['id' => $id]);
+        }
+
+        $data = $this->payload($request);
+        [$items, $itemErrors] = $this->parseItems($request);
+        $errors = $this->validate($data, $items);
+        foreach ($itemErrors as $field => $message) {
+            $errors[$field] = $message;
+        }
+        if ($errors === [] && $items === []) {
+            $errors['items'] = 'Tambahkan minimal satu barang pada invoice.';
+        }
+        if ($errors !== []) {
+            Response::redirectWithErrors('sales', ['edit' => $id], array_merge($data, ['items' => $items]), $errors);
+        }
+
+        try {
+            Sale::update($id, $data, $items);
+        } catch (\Throwable $e) {
+            $this->flash('error', $e->getMessage());
+            $this->redirectRoute('sales.show', ['id' => $id]);
+        }
+        ActivityLogger::log('sale.update', 'Ubah invoice #' . $id);
+        $this->flash('success', 'Invoice berhasil diperbarui.');
+        $this->redirectRoute('sales.show', ['id' => $id]);
+    }
+
+    public function delete(Request $request): void
+    {
+        $id = $request->int('id');
+        $sale = Sale::find($id);
+        if (!$sale) {
+            $this->flash('error', 'Invoice tidak ditemukan.');
+            $this->redirectRoute('sales');
+        }
+        if (!Sale::delete($id)) {
+            $this->flash('error', 'Invoice ' . $sale['invoice_no'] . ' tidak dapat dihapus karena sudah ada surat jalan atau pembayaran.');
+            $this->redirectRoute('sales.show', ['id' => $id]);
+        }
+        ActivityLogger::log('sale.delete', 'Hapus invoice ' . $sale['invoice_no']);
+        $this->flash('success', 'Invoice ' . $sale['invoice_no'] . ' berhasil dihapus.');
+        $this->redirectRoute('sales');
+    }
+
+    private function payload(Request $request): array
+    {
+        return [
+            'buyer_id'   => $request->int('buyer_id'),
+            'sale_date'  => $request->str('sale_date', today()),
+            'due_date'   => $request->str('due_date'),
+            'discount'   => $request->float('discount'),
+            'price_type' => $request->str('price_type', 'retail'),
+            'notes'      => $request->str('notes'),
+        ];
+    }
+
+    /**
+     * Baca item invoice dari form (array product_id[], qty[], unit_price[]).
+     * Baris tanpa barang dipilih diabaikan.
+     *
+     * @return array{0:array<int,array{product_id:int,qty:int,unit_price:float}>,1:array<string,string>}
+     */
+    private function parseItems(Request $request): array
+    {
+        $productIds = $request->arr('product_id');
+        $qtys = $request->arr('qty');
+        $prices = $request->arr('unit_price');
+        $items = [];
+        $errors = [];
+        $seen = [];
+
+        foreach ($productIds as $idx => $productIdRaw) {
+            $productId = (int) $productIdRaw;
+            if ($productId <= 0) {
+                continue; // baris belum diisi barang — abaikan
+            }
+            $qtyRaw = trim((string) ($qtys[$idx] ?? ''));
+            $priceRaw = trim((string) ($prices[$idx] ?? '0'));
+            $qty = (int) $qtyRaw;
+            if ($qty <= 0) {
+                $errors['items'] = 'Qty pesanan harus lebih besar dari 0.';
+                continue;
+            }
+            if (isset($seen[$productId])) {
+                $errors['items'] = 'Barang yang sama tidak boleh dipilih lebih dari sekali dalam satu invoice.';
+                continue;
+            }
+            if (!is_numeric($priceRaw) || (float) $priceRaw < 0) {
+                $errors['items'] = 'Harga satuan tidak valid.';
+                continue;
+            }
+            $seen[$productId] = true;
+            $items[] = [
+                'product_id' => $productId,
+                'qty'        => $qty,
+                'unit_price' => (float) $priceRaw,
+            ];
+        }
+
+        return [$items, $errors];
+    }
+
+    /** @return array<string,string> */
+    private function validate(array $data, array $items): array
+    {
+        $errors = Validator::validate($data, [
+            'buyer_id'   => 'required|exists:buyers,id',
+            'sale_date'  => 'required|date',
+            'due_date'   => 'date',
+            'discount'   => 'decimal',
+            'price_type' => 'required|in:retail,grosir',
+        ]);
+
+        if (!empty($data['due_date']) && !empty($data['sale_date']) && $data['due_date'] < $data['sale_date']) {
+            $errors['due_date'] = 'Jatuh tempo tidak boleh sebelum tanggal penjualan.';
+        }
+        foreach ($items as $item) {
+            if (!Database::fetchValue('SELECT COUNT(*) FROM products WHERE id = ?', [(int) $item['product_id']])) {
+                $errors['items'] = 'Ada barang yang tidak ditemukan.';
+                break;
+            }
+        }
+        return $errors;
+    }
+}

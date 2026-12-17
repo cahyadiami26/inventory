@@ -13,7 +13,7 @@ Status legenda: ✅ selesai · 🚧 sedang berjalan · ⏳ belum mulai
 | 1 | Fondasi: skema DB, core, auth/RBAC, installer, layout dashboard | ✅ Selesai |
 | 2 | Master data (barang, kategori, satuan, supplier, buyer, pengguna, pengaturan) | ✅ Selesai |
 | 3 | Pembelian, GRN parsial, mutasi IN, hutang & pembayaran | ✅ Selesai |
-| 4 | Penjualan, surat jalan parsial, mutasi OUT, piutang & pembayaran | ⏳ |
+| 4 | Penjualan, surat jalan parsial, mutasi OUT, piutang & pembayaran | ✅ Selesai |
 | 5 | Stock opname, kartu stok, arus kas | ⏳ |
 | 6 | Dokumen cetak (Invoice, GRN, Surat Jalan) & laporan | ⏳ |
 
@@ -111,9 +111,36 @@ Status legenda: ✅ selesai · 🚧 sedang berjalan · ⏳ belum mulai
 - Form pembayaran di halaman detail PO menampilkan pesan error dari service (mis. overpayment) dan mempertahankan nominal/metode/catatan yang diketik; modal di halaman Hutang & Piutang otomatis terbuka kembali dengan data lama bila validasi gagal.
 - Baris form PO tanpa produk dipilih diabaikan (tidak dianggap error) agar baris kosong yang tersisa tidak menghalangi penyimpanan.
 
-## Batch 4 — Penjualan & Surat Jalan ⏳
+## Batch 4 — Penjualan, Surat Jalan, Piutang & Pembayaran ✅
 
-Rencana: Invoice list/form/detail (harga retail/grosir per tipe buyer), surat jalan penuh & parsial (tanpa harga), validasi stok, mutasi OUT, piutang usaha, pembayaran + kas masuk otomatis.
+**Tanggal:** 2026-12-17
+
+### Hasil
+- **Model baru:** `Sale` (paginate/find/items/create/update/delete/deliveries) dan `DeliveryOrder` (paginate/find/items/`deliver()`).
+- **Invoice Penjualan** (`sales`, `sales.show`, `sales.store`, `sales.update`, `sales.delete`) — nomor `INV-YYYYMM-XXX`; form multi-item dinamis dengan default harga otomatis sesuai tipe buyer (`retail` → `sell_price_retail`, `grosir` → `sell_price_wholesale`), pilihan tipe harga manual (retail/grosir) yang mengisi ulang harga baris, diskon, jatuh tempo, catatan; total realtime di sisi klien; filter cari + buyer + status kirim + status bayar; halaman detail menampilkan item (qty/terkirim/sisa), riwayat surat jalan, ringkasan tagihan, form terima pembayaran, dan riwayat pembayaran. **Invoice tidak mengubah stok.** Ubah invoice hanya saat `delivery_status = pending` dan total baru tidak boleh lebih kecil dari pembayaran yang sudah masuk; hapus invoice hanya bila belum ada surat jalan & pembayaran.
+- **Surat Jalan / Delivery Order** (`deliveries`, `deliveries.create`, `deliveries.store`, `deliveries.show`) — nomor `SJ-YYYYMM-XXX`; pilih invoice yang masih `pending`/`partial`, isi qty kirim per item (boleh sebagian), nama supir, nomor kendaraan, catatan; `DeliveryOrder::deliver()` berjalan dalam satu transaksi: kunci invoice & item → tolak qty melebihi sisa pesanan → insert `delivery_orders` + `delivery_order_items` → `StockService::record(..., 'out', ...)` (validasi stok cukup + kurangi `current_stock` + kartu stok OUT) → `sale_items.qty_delivered += qty` → update `sales.delivery_status` (`pending` → `partial` → `delivered`). Bila stok kurang, seluruh transaksi dibatalkan (rollback) tanpa meninggalkan surat jalan/mutasi. Halaman detail surat jalan berbentuk **lembar cetak A4** (kop perusahaan, buyer & alamat, referensi invoice, supir & kendaraan, tabel qty tanpa harga, tanda tangan Pengirim/Supir/Penerima, catatan "Barang telah diterima dalam kondisi baik dan cukup") dengan tombol Cetak (`window.print()`). **Tidak ada harga jual di surat jalan** (tidak ada kolom harga, tidak ada teks "Rp").
+- **Piutang & Pembayaran** — memakai kembali halaman *Hutang & Piutang* (`payments`, tab `sale`) dan `PaymentService` dari Batch 3: `reference_type = sale`, tipe otomatis `dp`/`installment`/`full`, nomor `PAY-YYYYMM-XXX`, overpayment & pembayaran atas tagihan lunas ditolak, `cash_transactions` tipe `in` kategori `penjualan` otomatis. Form pembayaran tersedia di detail invoice maupun modal di halaman Piutang.
+- **Controller baru:** `SaleController`, `DeliveryController`; **View baru:** `sales/index`, `sales/show`, `deliveries/index`, `deliveries/create`, `deliveries/show`.
+- **Route & menu:** 9 route baru (`sales` + `.store/.show/.update/.delete`, `deliveries` + `.create/.store/.show`); menu *Penjualan & Invoice* dan *Surat Jalan* diaktifkan (`enabled: true`), badge `sale_open` menghitung invoice `pending`/`partial`; CSS Tailwind di-rebuild.
+- **RBAC:** `sales` dapat membuat/mengubah/menghapus invoice, melihat surat jalan (`deliveries`, `deliveries.show`), dan mencatat pembayaran piutang; 403 untuk `deliveries.create`/`deliveries.store` (butuh `deliveries.manage`) serta seluruh modul pembelian. `gudang` dapat melihat & memproses surat jalan (`deliveries`, `deliveries.create`, `deliveries.store`, `deliveries.show`) tanpa akses ke halaman invoice (403) dan tanpa harga di form surat jalan; 403 untuk POST `sales.store`. Di detail invoice, tombol *Kirim Barang* hanya muncul bagi `deliveries.manage`, tombol *Ubah Invoice* hanya bagi `sales.manage`, form pembayaran hanya bagi `payments.manage`.
+
+### Pengujian (PHP 8.3 WASM + MySQL 5.7, database di-reset dari nol)
+- Lint AST 75 file PHP → **0 error**. Semua halaman baru (sales, sales?edit, sales.show id 1/2/3/5, deliveries, deliveries.create kosong & dengan sale_id 1/2/3/5, deliveries.show) → **HTTP 200**, HTML valid (0 tag rusak).
+- **Invoice → Surat Jalan penuh:** invoice 2 item (grosir) + diskon 10.000 → `INV-202612-003` (subtotal 930.000, total 920.000, `pending`/`unpaid`; stok belum berubah). Pengiriman penuh (2 tahap: 2+1 lalu 3+1) → `SJ-202612-002` & `SJ-202612-003`, stok BRS-05 90→88→85, MYK-02 50→49→48, `qty_delivered = qty`, invoice `delivered`.
+- **Pengiriman parsial:** `SJ-202612-002` qty 2 & 1 → invoice `partial`, `qty_delivered` 2 & 1; detail SJ menampilkan "Sisa menyusul" dan tidak memuat "Rp" sama sekali (0 kemunculan).
+- **Over-delivery** (kirim 6 > sisa 5) ditolak "Qty kirim untuk Beras Premium 5kg (BRS-05) melebihi sisa pesanan (5)" dengan input supir/kendaraan/catatan dipertahankan.
+- **Validasi stok kurang:** invoice KOP-01 (stok 0) qty 3 → kirim 1 ditolak "Stok tidak cukup untuk Kopi Bubuk 200g (KOP-01). Tersedia: 0, dibutuhkan: 1." tanpa row SJ/mutasi (rollback, status invoice tetap `pending`, stok tetap 0). Invoice MYK-02 qty 60 → kirim 50 ditolak (tersedia 48), lalu kirim 48 → `SJ-202612-004`, stok 48→0, invoice `partial` (sisa 12), mutasi OUT `stock_before 48 → stock_after 0`.
+- **Pembayaran piutang:** DP 300.000 (`dp`) → `PAY-202612-010`, sisa 620.000, `partial`; overpayment 700.000 ditolak "melebihi sisa tagihan (Rp 620.000)"; cicilan 120.000 (`installment`, `PAY-202612-011`); pelunasan 500.000 (`full`, `PAY-202612-012`) → invoice `paid`, sisa 0; 3 baris kas masuk (kategori `penjualan`) terbentuk. Pembayaran invoice 4 (45.000) dari halaman Piutang → `PAY-202612-013` (`full`, `paid`). Halaman Piutang setelahnya tidak lagi menampilkan invoice lunas.
+- **Edit & hapus invoice:** edit invoice `pending` total < yang sudah dibayar ditolak; total baru > dibayar → status dihitung ulang menjadi `partial`; invoice `delivered` → redirect dengan pesan tidak dapat diubah; hapus invoice tanpa SJ/bayar berhasil (`INV-202612-006`), hapus invoice berbayar/bersurat jalan ditolak.
+- **Validasi form:** buyer tidak ada, jatuh tempo < tanggal penjualan, diskon non-numerik, produk duplikat, tanpa item, qty 0, qty kirim negatif, semua qty 0, nama supir > 100 karakter, tanggal tidak valid → semua ditolak dengan pesan; isian lama dikembalikan ke form.
+- **Filter & pencarian:** `sales?delivery_status=partial` (1 invoice), `sales?payment_status=paid` (3 invoice), `sales?q=Grosir` (3 invoice), `deliveries?q=Budi` (0 setelah data berubah) & daftar SJ 4 baris, `sales?highlight=3` menyorot baris. Badge sidebar `sale_open` sesuai jumlah invoice belum terkirim lengkap.
+- **RBAC:** `sales` → 200 untuk sales, sales.show, deliveries, deliveries.show; 403 untuk deliveries.create, POST deliveries.store, purchases, receipts; POST sales.store → 302 (boleh), POST deliveries.store → 403. `gudang` → 200 untuk deliveries, deliveries.create, deliveries.show (form surat jalan tanpa "Rp"), POST deliveries.store (stok kurang → pesan & rollback); 403 untuk sales, sales.show, POST sales.store; menu tidak menampilkan Penjualan & Invoice bagi gudang.
+- Dashboard tetap HTTP 200.
+
+### Catatan
+- Surat jalan memakai `StockService::record(..., 'out', ...)` sehingga validasi stok cukup, pengurangan `current_stock`, dan kartu stok (`stock_before`/`stock_after`) dijamin konsisten dan atomik bersama insert surat jalan.
+- Tidak ada perubahan skema database pada batch ini — tabel `sales`, `sale_items`, `delivery_orders`, `delivery_order_items` sudah ada sejak Batch 1.
+- Harga default baris di form invoice mengikuti tipe buyer; pengguna tetap bisa mengubah tipe harga (retail/grosir) atau mengetik harga manual — harga manual yang sudah diisi tidak ditimpa saat ganti barang.
 
 ## Batch 5 — Stock Opname, Kartu Stok, Kas ⏳
 

@@ -65,7 +65,9 @@ Role `gudang` sengaja tidak mendapat akses harga beli/laba (permission `cost.vie
    - Untuk tiap item: validasi stok cukup → `stock_movements` tipe `out` (`stock_before/after`), `products.current_stock -= qty`, `sale_items.qty_delivered += qty`.
    - Status invoice: `delivered` bila semua item terkirim penuh, `partial` bila sebagian.
    - **Surat jalan tidak pernah menampilkan harga jual** — hanya qty & keterangan.
-3. **Terima pembayaran** (DP/cicilan/pelunasan): `payments` dengan `reference_type = sale`, status invoice dihitung ulang, `cash_transactions` tipe `in` dibuat otomatis.
+3. **Terima pembayaran** (DP/cicilan/pelunasan): `payments` dengan `reference_type = sale` (nomor `PAY-YYYYMM-XXX`, tipe otomatis `dp` → `installment` → `full`), status invoice dihitung ulang, `cash_transactions` tipe `in` dibuat otomatis. Pembayaran bisa dicatat dari detail invoice maupun dari halaman *Hutang & Piutang* (tab Piutang Usaha).
+4. **Ubah / hapus invoice**: hanya boleh saat `delivery_status = pending` (belum ada surat jalan). Invoice yang sudah punya pembayaran tidak bisa diubah ke total yang lebih kecil dari yang sudah dibayar. Invoice yang sudah punya surat jalan atau pembayaran tidak bisa dihapus.
+5. **Validasi stok saat kirim**: bila stok tidak cukup, pengiriman ditolak seluruhnya (transaksi rollback) — surat jalan tidak terbentuk dan stok tidak berubah.
 
 ## 5. Logika Status Pembayaran & Hutang/Piutang
 

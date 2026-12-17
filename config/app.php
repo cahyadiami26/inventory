@@ -17,9 +17,11 @@
 use App\Controllers\AuthController;
 use App\Controllers\BuyerController;
 use App\Controllers\CategoryController;
+use App\Controllers\DeliveryController;
 use App\Controllers\PaymentController;
 use App\Controllers\PurchaseController;
 use App\Controllers\ReceiptController;
+use App\Controllers\SaleController;
 use App\Controllers\DashboardController;
 use App\Controllers\ProductController;
 use App\Controllers\SettingsController;
@@ -88,6 +90,20 @@ return [
 
     'payments' => ['methods' => ['GET'], 'handler' => [PaymentController::class, 'index'], 'perm' => 'payments.view'],
     'payments.store' => ['methods' => ['POST'], 'handler' => [PaymentController::class, 'store'], 'perm' => 'payments.manage'],
+
+    // ------------------------------------------------------------------
+    // Penjualan, Surat Jalan, Piutang & Pembayaran (Batch 4)
+    // ------------------------------------------------------------------
+    'sales' => ['methods' => ['GET'], 'handler' => [SaleController::class, 'index'], 'perm' => 'sales.view'],
+    'sales.store' => ['methods' => ['POST'], 'handler' => [SaleController::class, 'store'], 'perm' => 'sales.manage'],
+    'sales.show' => ['methods' => ['GET'], 'handler' => [SaleController::class, 'show'], 'perm' => 'sales.view'],
+    'sales.update' => ['methods' => ['POST'], 'handler' => [SaleController::class, 'update'], 'perm' => 'sales.manage'],
+    'sales.delete' => ['methods' => ['POST'], 'handler' => [SaleController::class, 'delete'], 'perm' => 'sales.manage'],
+
+    'deliveries' => ['methods' => ['GET'], 'handler' => [DeliveryController::class, 'index'], 'perm' => 'deliveries.view'],
+    'deliveries.create' => ['methods' => ['GET'], 'handler' => [DeliveryController::class, 'create'], 'perm' => 'deliveries.manage'],
+    'deliveries.store' => ['methods' => ['POST'], 'handler' => [DeliveryController::class, 'store'], 'perm' => 'deliveries.manage'],
+    'deliveries.show' => ['methods' => ['GET'], 'handler' => [DeliveryController::class, 'show'], 'perm' => 'deliveries.view'],
 
     // Halaman placeholder untuk modul yang belum diimplementasikan (dipakai sementara).
     'placeholder' => ['methods' => ['GET'], 'handler' => [DashboardController::class, 'placeholder']],

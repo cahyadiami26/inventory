@@ -14,7 +14,7 @@ Dokumen ini melengkapi `docs/rancangan-sistem.md` (rancangan bisnis) dengan kepu
 - **Request/Response** dibungkus class (`App\Core\Request`, `Response::redirect/json/abort`).
 - **View** = template PHP di `app/Views`, dirender `App\Core\View::render($template, $data, $layout)`. Layout utama `layouts/app.php` (sidebar + header), login memakai `layouts/auth.php`.
 - **Model** = class statis tipis di `app/Models` yang memakai `App\Core\Database` (PDO prepared statement, helper `fetch/fetchAll/fetchValue/insert/update/transaction/lockRow`).
-- **Service** untuk logika lintas modul: `ActivityLogger`, `NumberSequence` (penomoran dokumen), `StockService` (satu-satunya pintu perubahan stok + kartu stok, batch 3), `PaymentService` (status pembayaran/hutang/piutang + kas otomatis, batch 3), dan pada batch berikutnya `CashService`.
+- **Service** untuk logika lintas modul: `ActivityLogger`, `NumberSequence` (penomoran dokumen), `StockService` (satu-satunya pintu perubahan stok + kartu stok, batch 3), `PaymentService` (status pembayaran/hutang/piutang + kas otomatis, batch 3), dan pada batch berikutnya `CashService`. Model `Sale` & `DeliveryOrder` (batch 4) menangani invoice & surat jalan, termasuk transaksi pengiriman yang memanggil `StockService` untuk mutasi `out`.
 
 ## 2. Konfigurasi & Lingkungan
 
@@ -66,7 +66,7 @@ Catatan desain:
 | `dashboard` | Ringkasan | 1 ✅ |
 | `products`, `categories`, `units`, `suppliers`, `buyers`, `users`, `settings` (+ `.store/.update/.delete`) | Master data | 2 ✅ |
 | `purchases` (+ `.store/.update/.delete/.show`), `receipts` (+ `.create/.store/.show`), `payments` (+ `.store`, tab hutang & piutang) | Pembelian, GRN & Hutang/Piutang | 3 ✅ |
-| `sales`, `sales.show`, `deliveries`, `deliveries.create`, `payments` (piutang) | Penjualan & Surat Jalan | 4 |
+| `sales` (+ `.store/.update/.delete/.show`), `deliveries` (+ `.create/.store/.show`), `payments` (tab piutang) | Penjualan & Surat Jalan | 4 ✅ |
 | `stock-movements`, `stock-adjustments`, `cash` | Stok & Kas | 5 |
 | `print.invoice`, `print.grn`, `print.delivery`, `reports.*` | Cetak & Laporan | 6 |
 
