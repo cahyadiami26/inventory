@@ -10,8 +10,8 @@ Sistem inventory dan penjualan untuk usaha retail & grosir, dibangun dengan **PH
 - **Penjualan**: Invoice → Surat Jalan (tanpa harga, bisa parsial) → mutasi stok OUT → piutang & pembayaran.
 - **Keuangan**: `payments` terpusat (cash/transfer/qris, full/DP/cicilan) + `cash_transactions`.
 - **Stok**: kartu stok `stock_movements` (IN/OUT/adjustment dengan stock_before/after), `stock_adjustments` untuk opname.
-- **Dokumen cetak**: Invoice, Bukti Penerimaan Barang (GRN), Surat Jalan — siap cetak (print CSS).
-- **Laporan**: Pembelian, Penjualan, Hutang, Piutang, Kas, Stok/Kartu Stok.
+- **Dokumen cetak**: Invoice, Bukti Penerimaan Barang (GRN), Surat Jalan — halaman cetak A4 khusus (`print.invoice`, `print.grn`, `print.delivery`) dengan layout tanpa sidebar.
+- **Laporan**: Pembelian, Penjualan, Hutang, Piutang, Kas, Stok Barang — filter periode (bulanan/tahunan/rentang/semua) + supplier/buyer/kategori, cetak A4, dan **ekspor CSV**.
 
 ## Struktur Proyek
 

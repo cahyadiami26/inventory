@@ -21,6 +21,10 @@ foreach ($items as $it) {
     <p class="font-body text-body-md text-light-on-surface-variant">Bukti penerimaan barang dari supplier. Stok sudah bertambah otomatis.</p>
   </div>
   <div class="flex flex-wrap items-center gap-gutter-sm no-print">
+    <a href="<?= url('print.grn', ['id' => (int) $receipt['id']]) ?>" target="_blank" rel="noopener" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">print</span>
+      <span class="font-label text-label-lg">Cetak GRN</span>
+    </a>
     <a href="<?= url('purchases.show', ['id' => (int) $receipt['purchase_id']]) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">shopping_cart</span>
       <span class="font-label text-label-md">Lihat PO <?= e($receipt['purchase_no']) ?></span>

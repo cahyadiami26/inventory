@@ -55,7 +55,9 @@ final class Router
 
         // Otorisasi
         $permission = $def['perm'] ?? null;
-        if ($permission !== null && !Auth::can((string) $permission)) {
+        $allowed = $permission === null
+            || (is_array($permission) ? Auth::canAny($permission) : Auth::can((string) $permission));
+        if (!$allowed) {
             if ($request->wantsJson()) {
                 Response::json(['ok' => false, 'error' => 'Anda tidak memiliki akses ke fitur ini.'], 403);
             }

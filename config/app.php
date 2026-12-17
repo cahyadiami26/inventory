@@ -20,7 +20,9 @@ use App\Controllers\CashController;
 use App\Controllers\CategoryController;
 use App\Controllers\DeliveryController;
 use App\Controllers\PaymentController;
+use App\Controllers\PrintController;
 use App\Controllers\PurchaseController;
+use App\Controllers\ReportController;
 use App\Controllers\ReceiptController;
 use App\Controllers\SaleController;
 use App\Controllers\StockAdjustmentController;
@@ -121,6 +123,16 @@ return [
     'cash' => ['methods' => ['GET'], 'handler' => [CashController::class, 'index'], 'perm' => 'cash.view'],
     'cash.store' => ['methods' => ['POST'], 'handler' => [CashController::class, 'store'], 'perm' => 'cash.manage'],
     'cash.delete' => ['methods' => ['POST'], 'handler' => [CashController::class, 'delete'], 'perm' => 'cash.manage'],
+
+    // ------------------------------------------------------------------
+    // Dokumen Cetak A4 & Laporan (Batch 6)
+    // ------------------------------------------------------------------
+    'print.invoice' => ['methods' => ['GET'], 'handler' => [PrintController::class, 'invoice'], 'perm' => 'sales.view'],
+    'print.grn' => ['methods' => ['GET'], 'handler' => [PrintController::class, 'grn'], 'perm' => 'receipts.view'],
+    'print.delivery' => ['methods' => ['GET'], 'handler' => [PrintController::class, 'delivery'], 'perm' => 'deliveries.view'],
+
+    'reports' => ['methods' => ['GET'], 'handler' => [ReportController::class, 'index'], 'perm' => ['reports.view', 'reports.sales', 'reports.stock']],
+    'reports.export' => ['methods' => ['GET'], 'handler' => [ReportController::class, 'export'], 'perm' => ['reports.view', 'reports.sales', 'reports.stock']],
 
     // Halaman placeholder untuk modul yang belum diimplementasikan (dipakai sementara).
     'placeholder' => ['methods' => ['GET'], 'handler' => [DashboardController::class, 'placeholder']],

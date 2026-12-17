@@ -33,7 +33,7 @@ return [
     [
         'group' => 'Laporan',
         'items' => [
-            ['label' => 'Laporan', 'icon' => 'bar_chart', 'route' => 'reports', 'perm' => 'reports.view', 'enabled' => false, 'icon_color' => 'variant'],
+            ['label' => 'Laporan', 'icon' => 'bar_chart', 'route' => 'reports', 'perm' => ['reports.view', 'reports.sales', 'reports.stock'], 'enabled' => true, 'icon_color' => 'variant'],
         ],
     ],
     [

@@ -68,7 +68,7 @@ Catatan desain:
 | `purchases` (+ `.store/.update/.delete/.show`), `receipts` (+ `.create/.store/.show`), `payments` (+ `.store`, tab hutang & piutang) | Pembelian, GRN & Hutang/Piutang | 3 ✅ |
 | `sales` (+ `.store/.update/.delete/.show`), `deliveries` (+ `.create/.store/.show`), `payments` (tab piutang) | Penjualan & Surat Jalan | 4 ✅ |
 | `stock-movements` (+ `.card`), `stock-adjustments` (+ `.store/.show`), `cash` (+ `.store/.delete`) | Mutasi & Kartu Stok, Stock Opname, Arus Kas | 5 ✅ |
-| `print.invoice`, `print.grn`, `print.delivery`, `reports.*` | Cetak & Laporan | 6 |
+| `print.invoice`, `print.grn`, `print.delivery`, `reports`, `reports.export` | Dokumen Cetak A4 & Laporan (+CSV) | 6 ✅ |
 
 Menu di `config/menu.php` sudah memuat semua item; item dengan `enabled: false` menampilkan halaman placeholder sampai batch-nya diaktifkan.
 

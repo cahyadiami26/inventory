@@ -43,6 +43,10 @@ foreach ($items as $it) {
     </div>
   </div>
   <div class="flex flex-wrap items-center gap-gutter-sm no-print">
+    <a href="<?= url('print.invoice', ['id' => (int) $sale['id']]) ?>" target="_blank" rel="noopener" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">print</span>
+      <span class="font-label text-label-lg">Cetak Invoice</span>
+    </a>
     <?php if ($canDeliver && !$allDelivered): ?>
       <a href="<?= url('deliveries.create', ['sale_id' => (int) $sale['id']]) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-secondary text-light-on-secondary hover:opacity-90 transition-opacity duration-state-change">
         <span class="material-symbols-outlined text-[18px]" aria-hidden="true">local_shipping</span>

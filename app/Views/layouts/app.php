@@ -62,9 +62,9 @@ $pageSubtitle = $subtitle ?? null;
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet">
 </head>
 <body class="bg-light-surface text-light-on-surface font-body antialiased">
-  <div class="min-h-screen flex flex-col lg:flex-row">
+  <div class="min-h-screen flex flex-col lg:flex-row print:block">
     <!-- Sidebar Navigasi Kiri -->
-    <aside class="w-full lg:w-[264px] lg:min-h-screen shrink-0 bg-light-surface-container-lowest border-b lg:border-b-0 lg:border-r border-light-outline-variant flex flex-col justify-between p-gutter-md gap-gutter-lg">
+    <aside class="w-full lg:w-[264px] lg:min-h-screen shrink-0 bg-light-surface-container-lowest border-b lg:border-b-0 lg:border-r border-light-outline-variant flex flex-col justify-between p-gutter-md gap-gutter-lg no-print">
       <div class="flex flex-col gap-gutter-lg">
         <!-- Brand -->
         <div class="flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-xs">
@@ -85,7 +85,11 @@ $pageSubtitle = $subtitle ?? null;
           <?php foreach ($menuGroups as $group): ?>
             <?php
               $visibleItems = array_filter($group['items'], static function (array $item): bool {
-                  return ($item['enabled'] ?? false) && Auth::can((string) ($item['perm'] ?? ''));
+                  if (!($item['enabled'] ?? false)) {
+                      return false;
+                  }
+                  $perm = $item['perm'] ?? '';
+                  return is_array($perm) ? Auth::canAny($perm) : Auth::can((string) $perm);
               });
               if ($visibleItems === []) {
                   continue;
@@ -129,7 +133,7 @@ $pageSubtitle = $subtitle ?? null;
     <!-- Area kerja utama -->
     <div class="flex-1 flex flex-col min-w-0">
       <!-- Header utilitas -->
-      <header class="bg-light-surface-container-lowest border-b border-light-outline-variant px-gutter-lg py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+      <header class="bg-light-surface-container-lowest border-b border-light-outline-variant px-gutter-lg py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md no-print">
         <form method="get" action="<?= base_url() ?>/index.php" class="flex items-center gap-gutter-md flex-1 min-w-[240px]">
           <input type="hidden" name="r" value="dashboard">
           <div class="relative flex-1 max-w-md">
@@ -161,7 +165,7 @@ $pageSubtitle = $subtitle ?? null;
         </div>
       </header>
 
-      <main class="flex-1 p-gutter-lg flex flex-col gap-gutter-lg">
+      <main class="flex-1 p-gutter-lg flex flex-col gap-gutter-lg print:p-0">
         <?php if ($flashes !== []): ?>
           <div class="flex flex-col gap-gutter-sm no-print">
             <?php foreach ($flashes as $flash): ?>

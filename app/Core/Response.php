@@ -59,6 +59,19 @@ final class Response
         exit;
     }
 
+    /** Kirim file unduhan (mis. ekspor CSV) dengan header Content-Disposition. */
+    public static function download(string $filename, string $content, string $contentType = 'text/csv; charset=UTF-8'): never
+    {
+        if (!headers_sent()) {
+            header('Content-Type: ' . $contentType);
+            header('Content-Disposition: attachment; filename="' . str_replace('"', '', $filename) . '"');
+            header('Content-Length: ' . strlen($content));
+            header('Cache-Control: no-store, no-cache, must-revalidate');
+        }
+        echo $content;
+        exit;
+    }
+
     public static function abort(int $status, string $message = ''): never
     {
         $titles = [

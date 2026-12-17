@@ -101,24 +101,35 @@ payment_status:
 - Transaksi manual diinput lewat form di halaman kas (butuh `cash.manage`). Hanya transaksi manual yang bisa dihapus; transaksi otomatis dari pembayaran dilindungi dan harus dibatalkan lewat modul pembayaran terkait.
 - Hak akses: `cash.view` (lihat halaman kas — admin, owner, sales) dan `cash.manage` (input/hapus transaksi manual — admin, owner); mutasi/kartu stok butuh `stock.view`, stock opname butuh `stock.adjust` (admin, owner, gudang).
 
-## 8. Dokumen Cetak
+## 8. Dokumen Cetak (A4)
 
-Semua dokumen memakai **CSS print A4** (tombol Cetak / Ctrl+P, tanpa library PDF berat):
+Semua dokumen memakai **CSS print A4** (tombol Cetak / Ctrl+P, tanpa library PDF berat). Halaman cetak khusus memakai **layout `layouts/print`** (tanpa sidebar/header aplikasi) sehingga lembar A4 hanya berisi dokumen; tombol *Cetak / Simpan PDF* dan *Kembali* tidak ikut tercetak (`.no-print`).
 
-- **Invoice Penjualan**: kop perusahaan, No. Invoice, data buyer, item + harga + diskon, total, sudah dibayar, **sisa tagihan**, riwayat pembayaran.
-- **Bukti Penerimaan Barang (GRN)**: nomor GRN, tanggal, PO referensi, data supplier, tabel qty dipesan vs qty diterima sekarang, tanda tangan Pengirim / Penerima Gudang / Mengetahui.
-- **Surat Jalan**: nomor SJ, tanggal, invoice referensi, buyer & alamat kirim, supir & kendaraan, tabel **qty kirim tanpa harga**, tanda tangan Gudang / Supir / Penerima + catatan "Barang telah diterima dalam kondisi baik dan cukup".
+| Dokumen | Route | Dibuka dari | Isi utama |
+|---|---|---|---|
+| **Invoice Penjualan** | `print.invoice&id=` | detail invoice (`sales.show`) | kop perusahaan, No. Invoice, tanggal & jatuh tempo, data buyer, tipe harga, status bayar/kirim, tabel item + harga satuan + subtotal, Subtotal / Diskon / Total Tagihan / Sudah Dibayar / **Sisa Tagihan**, riwayat pembayaran (`PAY-…`), catatan, tanda tangan |
+| **Bukti Penerimaan Barang (GRN)** | `print.grn&id=` | detail GRN (`receipts.show`) | judul **BUKTI PENERIMAAN BARANG**, No. GRN, tanggal terima, No. PO referensi, data supplier, tabel Qty Dipesan vs **Qty Diterima Sekarang** + total diterima s/d sekarang, kondisi ("Sisa pesanan N (menyusul)" / "Lengkap"), tanda tangan Pengirim/Kurir – Penerima (Staf Gudang) – Mengetahui (Admin/Owner) |
+| **Surat Jalan** | `print.delivery&id=` | detail surat jalan (`deliveries.show`) | judul **SURAT JALAN / BUKTI PENGIRIMAN BARANG**, No. SJ, tanggal kirim, invoice referensi, buyer & alamat kirim, supir & kendaraan, tabel **qty dikirim tanpa harga jual**, catatan "Barang telah diterima dalam kondisi baik dan cukup", tanda tangan Bagian Gudang – Supir/Kurir – Penerima (Buyer) |
 
-## 9. Laporan
+Selain halaman cetak khusus, halaman detail (invoice, GRN, surat jalan, penyesuaian stok, kartu stok) juga bisa dicetak langsung lewat `window.print()` — sidebar & header aplikasi disembunyikan otomatis saat dicetak.
 
-| Laporan | Filter | Sumber |
-|---|---|---|
-| Pembelian | bulan/tahun/supplier | `purchases` + `suppliers` |
-| Penjualan | bulan/tahun/buyer | `sales` + `buyers` |
-| Hutang | bulan/tahun/semua | `purchases` belum lunas |
-| Piutang | bulan/tahun/semua | `sales` belum lunas |
-| Kas | harian/bulanan/tahunan | `cash_transactions` |
-| Stok & Kartu Stok | kategori/semua/per barang | `products` + `stock_movements` |
+## 9. Laporan & Ekspor CSV
+
+Menu *Laporan* (`reports`) memiliki 6 tab dengan **filter periode global** (Bulanan / Tahunan / Rentang tanggal / Semua periode) + filter pihak:
+
+| Tab | Filter tambahan | Sumber | Kolom / ringkasan |
+|---|---|---|---|
+| **Pembelian** | supplier | `purchases` + `suppliers` | No. Nota, Tanggal, Supplier, Total, Terbayar, Sisa, Status Bayar, Status Penerimaan + 4 kartu (jumlah dokumen, total, terbayar, belum terbayar) + TOTAL |
+| **Penjualan** | buyer | `sales` + `buyers` | No. Invoice, Tanggal, Buyer, Tipe (Retail/Grosir), Total, Terbayar, Sisa, Status Bayar, Status Kirim + kartu + TOTAL |
+| **Hutang** | supplier | `purchases` (`payment_status <> 'paid'`) | Supplier, No. Nota, Tanggal PO, Jatuh Tempo (ditandai "(lewat)"), Total Tagihan, Sisa Hutang, Status + TOTAL |
+| **Piutang** | buyer | `sales` (`payment_status <> 'paid'`) | Buyer, No. Invoice, Tanggal Invoice, Jatuh Tempo, Total Tagihan, Sisa Piutang, Status + TOTAL |
+| **Kas** | — (periode) | `cash_transactions` | Saldo Awal Periode (saldo sebelum tanggal awal), tiap transaksi: Tanggal, Keterangan, Kategori, Kas Masuk, Kas Keluar, **Saldo Akhir** berjalan; kartu Saldo Awal / Kas Masuk / Kas Keluar / Saldo Akhir + TOTAL PERIODE |
+| **Stok Barang** | kategori, cari SKU/nama | `products` + `stock_movements` | SKU, Nama, Kategori, Satuan, **Stok Awal** (mutasi sebelum tanggal awal), **Masuk** (GRN/stok awal), **Keluar** (surat jalan), **Koreksi (+)** & **Koreksi (−)** (opname), **Stok Akhir** = awal + masuk − keluar + koreksi; tautan Kartu Stok per barang; kartu ringkasan + TOTAL |
+
+- Laporan **tidak** dibatasi jumlah baris (seluruh data pada periode/filter ditampilkan agar cocok untuk dicetak), dilengkapi kop *Laporan … / Periode … / Dicetak: …*, tombol **Cetak** (A4) dan tautan **Semua periode**.
+- **Ekspor CSV** (`reports.export`) mengikuti tab & filter aktif → berkas `laporan-<tab>-<periode>.csv` (mis. `laporan-sales-2026-12.csv`, `laporan-stock-semua.csv`), dipisah titik-koma (`;`), BOM UTF-8 agar rapi di Excel, nilai berisi `;`/kutip di-escape, dan sel teks berawalan `= + - @` dinetralkan (anti formula injection).
+- **Hak akses laporan:** `admin`/`owner` (semua tab via `reports.view`), `gudang` (hanya tab *Stok Barang* via `reports.stock`), `sales` (hanya tab *Penjualan* & *Piutang* via `reports.sales`). Tab yang tidak diizinkan → 403; menu & tab menyesuaikan role.
+- **Validasi filter:** format bulan (`YYYY-MM`), tahun (`YYYY`), tanggal (`YYYY-MM-DD`) tidak valid → diganti default aman; rentang tanggal terbalik ditukar otomatis.
 
 ## 10. Dashboard
 
