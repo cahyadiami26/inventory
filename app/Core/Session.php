@@ -102,4 +102,16 @@ final class Session
         unset($_SESSION['_old']);
         return $old;
     }
+
+    public static function putErrors(array $errors): void
+    {
+        $_SESSION['_errors'] = $errors;
+    }
+
+    public static function takeErrors(): array
+    {
+        $errors = $_SESSION['_errors'] ?? [];
+        unset($_SESSION['_errors']);
+        return is_array($errors) ? $errors : [];
+    }
 }

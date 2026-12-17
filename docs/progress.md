@@ -11,8 +11,8 @@ Status legenda: ✅ selesai · 🚧 sedang berjalan · ⏳ belum mulai
 | Batch | Lingkup | Status |
 |---|---|---|
 | 1 | Fondasi: skema DB, core, auth/RBAC, installer, layout dashboard | ✅ Selesai |
-| 2 | Master data (barang, kategori, satuan, supplier, buyer, pengguna, pengaturan) | ⏳ Menunggu konfirmasi |
-| 3 | Pembelian, GRN parsial, mutasi IN, hutang & pembayaran | ⏳ |
+| 2 | Master data (barang, kategori, satuan, supplier, buyer, pengguna, pengaturan) | ✅ Selesai |
+| 3 | Pembelian, GRN parsial, mutasi IN, hutang & pembayaran | ⏳ Menunggu konfirmasi |
 | 4 | Penjualan, surat jalan parsial, mutasi OUT, piutang & pembayaran | ⏳ |
 | 5 | Stock opname, kartu stok, arus kas | ⏳ |
 | 6 | Dokumen cetak (Invoice, GRN, Surat Jalan) & laporan | ⏳ |
@@ -46,15 +46,37 @@ Status legenda: ✅ selesai · 🚧 sedang berjalan · ⏳ belum mulai
 
 ---
 
-## Batch 2 — Master Data ⏳
+## Batch 2 — Master Data ✅
 
-Rencana:
-- CRUD Barang (SKU, kategori, satuan, harga beli terakhir, harga retail/grosir, stok, min stok) + pencarian/filter + halaman detail kartu ringkas.
-- CRUD Kategori & Satuan.
-- CRUD Supplier.
-- CRUD Buyer (tipe retail/grosir, limit kredit, lihat ringkasan piutang).
-- Manajemen Pengguna (role, aktif/nonaktif, reset password, tidak bisa hapus riwayat).
-- Pengaturan perusahaan (nama, alamat, telepon, email — dipakai di kop dokumen cetak).
+**Tanggal:** 2026-12-17
+
+### Hasil
+- **Barang & Satuan** (`products`): daftar dengan pencarian (nama/SKU), filter kategori & status stok (menipis/habis), pagination 15/hari, badge status stok (Aman/Menipis/Habis), form tambah/ubah/hapus inline.
+  - Stok awal opsional saat tambah barang → dicatat sebagai mutasi `opening` di `stock_movements` agar kartu stok konsisten; `current_stock` **tidak** bisa diubah langsung dari form edit barang.
+  - Harga beli hanya ditampilkan untuk role yang punya `cost.view` (admin/owner); role `gudang` & `sales` tidak melihat kolom harga beli (sesuai rancangan).
+  - Hapus barang ditolak bila sudah dipakai transaksi/mutasi (menyarankan nonaktifkan).
+- **Kategori** (`categories`) & **Satuan** (`units`): CRUD sederhana + jumlah barang per kategori/satuan + proteksi hapus bila masih dipakai barang. Diakses lewat tab di halaman Barang & Satuan.
+- **Supplier** (`suppliers`): CRUD + pencarian + kolom total PO & sisa hutang per supplier + proteksi hapus bila ada riwayat pembelian.
+- **Buyer / Pelanggan** (`buyers`): CRUD + filter tipe (retail/grosir) + pencarian + limit kredit + kolom piutang berjalan + proteksi hapus bila ada riwayat penjualan.
+- **Pengguna** (`users`): CRUD + reset password terpisah + role & status aktif/nonaktif; guard: tidak bisa menonaktifkan/menghapus akun sendiri, tidak bisa mengubah role admin/owner aktif terakhir, tidak bisa hapus pengguna yang punya riwayat transaksi.
+- **Pengaturan** (`settings`): nama/alamat/telepon/email perusahaan (upsert ke tabel `settings`) + pratinjau kop dokumen; nilai ini dibaca `company_info()` untuk kop cetak & header.
+- Infrastruktur baru: `App\Core\Controller` (base: render, redirect, flash, form state), `App\Core\Validator` (required/max/min/int/numeric/decimal/email/date/in/unique/exists), helper `form_error()`, `old()`, `selected()`, `checked()`, `Response::redirectWithErrors()`, `Session::putErrors/takeErrors`, model `Product`, `Category`, `Unit`, `Supplier`, `Buyer`, `Setting`, partial `pagination` & `tabs-master`.
+- Menu sidebar: item Barang & Satuan, Supplier, Buyer, Pengguna, Pengaturan diaktifkan (`enabled: true`) sesuai role.
+
+### Pengujian (PHP 8.3 WASM + MySQL 5.7, database di-reset dari nol)
+- Lint AST 52 file PHP → **0 error**.
+- Semua halaman master (products, categories, units, suppliers, buyers, users, settings) → **HTTP 200**, data seed tampil, HTML valid (tanpa tag rusak).
+- Buat barang dengan stok awal 25 → produk tersimpan + 1 mutasi `opening` (stock_before 0 → after 25).
+- Validasi SKU duplikat → ditolak, redirect dengan pesan "sudah digunakan" & old input tetap terisi.
+- Update barang, kategori, satuan, supplier, buyer, pengguna, settings → tersimpan; reset password → `password_verify()` cocok; checkbox/select `is_active=0` → tersimpan nonaktif.
+- Proteksi hapus: barang dengan mutasi ditolak; kategori/satuan dipakai barang ditolak; supplier dengan PO ditolak; buyer dengan penjualan ditolak; pengguna dengan riwayat ditolak; hapus diri sendiri ditolak; nonaktifkan diri sendiri ditolak; ubah role admin/owner aktif terakhir ditolak.
+- Pencarian, filter stok habis/menipis, filter kategori, filter tipe buyer, pagination (17 data → 2 halaman: 1–15, 16–17) → sesuai.
+- RBAC: `sales` bisa lihat barang (tanpa form tambah) & kelola buyer; 403 untuk suppliers/users/settings/categories; `gudang` hanya lihat barang (tanpa kolom harga beli & tanpa form) + 403 untuk buyers/suppliers/users; POST `users.store` oleh sales → 403.
+- Flash message sukses tampil setelah redirect.
+
+### Catatan
+- `POST` untuk update/hapus memakai route terpisah (mis. `products.update`) agar seragam dengan pola form HTML + CSRF.
+- Validasi `is_active` memakai `Request::bool()` sehingga nilai `"0"` dari select terbaca nonaktif dengan benar.
 
 ## Batch 3 — Pembelian & Penerimaan ⏳
 

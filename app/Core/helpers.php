@@ -84,10 +84,35 @@ function csrf_field(): string
     return Csrf::field();
 }
 
-/** URL view partial untuk form action dengan token. */
+/** Nilai input lama (setelah validasi gagal), sudah di-escape. */
 function old(string $key, mixed $default = ''): string
 {
-    return e($GLOBALS['__old_input'][$key] ?? $default);
+    $old = $GLOBALS['__old_input'] ?? [];
+    return e(array_key_exists($key, $old) ? $old[$key] : $default);
+}
+
+/** Pesan error validasi untuk field tertentu (sudah di-escape), atau string kosong. */
+function form_error(array $errors, string $field): string
+{
+    return isset($errors[$field]) ? '<p class="mt-1 font-body text-body-sm text-light-error">' . e($errors[$field]) . '</p>' : '';
+}
+
+/** Pesan error validasi untuk field tertentu tanpa HTML. */
+function error_text(array $errors, string $field): string
+{
+    return (string) ($errors[$field] ?? '');
+}
+
+/** Nilai terpilih untuk <select> (old input atau data model). */
+function selected(mixed $value, mixed $current): string
+{
+    return (string) $value === (string) $current ? ' selected' : '';
+}
+
+/** Atribut checked untuk checkbox. */
+function checked(mixed $value, mixed $current = 1): string
+{
+    return (string) $value === (string) $current ? ' checked' : '';
 }
 
 /** Format angka rupiah: Rp 1.234.500 */

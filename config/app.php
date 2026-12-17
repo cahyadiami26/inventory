@@ -15,7 +15,14 @@
  */
 
 use App\Controllers\AuthController;
+use App\Controllers\BuyerController;
+use App\Controllers\CategoryController;
 use App\Controllers\DashboardController;
+use App\Controllers\ProductController;
+use App\Controllers\SettingsController;
+use App\Controllers\SupplierController;
+use App\Controllers\UnitController;
+use App\Controllers\UserController;
 
 return [
     // Autentikasi
@@ -24,6 +31,43 @@ return [
 
     // Ringkasan
     'dashboard' => ['methods' => ['GET'], 'handler' => [DashboardController::class, 'index'], 'perm' => 'dashboard.view'],
+
+    // ------------------------------------------------------------------
+    // Master Data (Batch 2)
+    // ------------------------------------------------------------------
+    'products' => ['methods' => ['GET'], 'handler' => [ProductController::class, 'index'], 'perm' => 'products.view'],
+    'products.store' => ['methods' => ['POST'], 'handler' => [ProductController::class, 'store'], 'perm' => 'products.manage'],
+    'products.update' => ['methods' => ['POST'], 'handler' => [ProductController::class, 'update'], 'perm' => 'products.manage'],
+    'products.delete' => ['methods' => ['POST'], 'handler' => [ProductController::class, 'delete'], 'perm' => 'products.manage'],
+
+    'categories' => ['methods' => ['GET'], 'handler' => [CategoryController::class, 'index'], 'perm' => 'master.manage'],
+    'categories.store' => ['methods' => ['POST'], 'handler' => [CategoryController::class, 'store'], 'perm' => 'master.manage'],
+    'categories.update' => ['methods' => ['POST'], 'handler' => [CategoryController::class, 'update'], 'perm' => 'master.manage'],
+    'categories.delete' => ['methods' => ['POST'], 'handler' => [CategoryController::class, 'delete'], 'perm' => 'master.manage'],
+
+    'units' => ['methods' => ['GET'], 'handler' => [UnitController::class, 'index'], 'perm' => 'master.manage'],
+    'units.store' => ['methods' => ['POST'], 'handler' => [UnitController::class, 'store'], 'perm' => 'master.manage'],
+    'units.update' => ['methods' => ['POST'], 'handler' => [UnitController::class, 'update'], 'perm' => 'master.manage'],
+    'units.delete' => ['methods' => ['POST'], 'handler' => [UnitController::class, 'delete'], 'perm' => 'master.manage'],
+
+    'suppliers' => ['methods' => ['GET'], 'handler' => [SupplierController::class, 'index'], 'perm' => 'master.manage'],
+    'suppliers.store' => ['methods' => ['POST'], 'handler' => [SupplierController::class, 'store'], 'perm' => 'master.manage'],
+    'suppliers.update' => ['methods' => ['POST'], 'handler' => [SupplierController::class, 'update'], 'perm' => 'master.manage'],
+    'suppliers.delete' => ['methods' => ['POST'], 'handler' => [SupplierController::class, 'delete'], 'perm' => 'master.manage'],
+
+    'buyers' => ['methods' => ['GET'], 'handler' => [BuyerController::class, 'index'], 'perm' => 'buyers.view'],
+    'buyers.store' => ['methods' => ['POST'], 'handler' => [BuyerController::class, 'store'], 'perm' => 'buyers.manage'],
+    'buyers.update' => ['methods' => ['POST'], 'handler' => [BuyerController::class, 'update'], 'perm' => 'buyers.manage'],
+    'buyers.delete' => ['methods' => ['POST'], 'handler' => [BuyerController::class, 'delete'], 'perm' => 'buyers.manage'],
+
+    'users' => ['methods' => ['GET'], 'handler' => [UserController::class, 'index'], 'perm' => 'users.manage'],
+    'users.store' => ['methods' => ['POST'], 'handler' => [UserController::class, 'store'], 'perm' => 'users.manage'],
+    'users.update' => ['methods' => ['POST'], 'handler' => [UserController::class, 'update'], 'perm' => 'users.manage'],
+    'users.reset-password' => ['methods' => ['POST'], 'handler' => [UserController::class, 'resetPassword'], 'perm' => 'users.manage'],
+    'users.delete' => ['methods' => ['POST'], 'handler' => [UserController::class, 'delete'], 'perm' => 'users.manage'],
+
+    'settings' => ['methods' => ['GET'], 'handler' => [SettingsController::class, 'index'], 'perm' => 'settings.manage'],
+    'settings.update' => ['methods' => ['POST'], 'handler' => [SettingsController::class, 'update'], 'perm' => 'settings.manage'],
 
     // Halaman placeholder untuk modul yang belum diimplementasikan (dipakai sementara).
     'placeholder' => ['methods' => ['GET'], 'handler' => [DashboardController::class, 'placeholder']],

@@ -39,11 +39,11 @@ return [
     [
         'group' => 'Master Data',
         'items' => [
-            ['label' => 'Barang & Satuan', 'icon' => 'warehouse', 'route' => 'products', 'perm' => 'products.view', 'enabled' => false, 'icon_color' => 'variant'],
-            ['label' => 'Supplier', 'icon' => 'storefront', 'route' => 'suppliers', 'perm' => 'master.manage', 'enabled' => false, 'icon_color' => 'variant'],
-            ['label' => 'Buyer / Pelanggan', 'icon' => 'groups', 'route' => 'buyers', 'perm' => 'buyers.view', 'enabled' => false, 'icon_color' => 'variant'],
-            ['label' => 'Pengguna', 'icon' => 'manage_accounts', 'route' => 'users', 'perm' => 'users.manage', 'enabled' => false, 'icon_color' => 'variant'],
-            ['label' => 'Pengaturan', 'icon' => 'settings', 'route' => 'settings', 'perm' => 'settings.manage', 'enabled' => false, 'icon_color' => 'variant'],
+            ['label' => 'Barang & Satuan', 'icon' => 'warehouse', 'route' => 'products', 'perm' => 'products.view', 'enabled' => true, 'icon_color' => 'variant'],
+            ['label' => 'Supplier', 'icon' => 'storefront', 'route' => 'suppliers', 'perm' => 'master.manage', 'enabled' => true, 'icon_color' => 'variant'],
+            ['label' => 'Buyer / Pelanggan', 'icon' => 'groups', 'route' => 'buyers', 'perm' => 'buyers.view', 'enabled' => true, 'icon_color' => 'variant'],
+            ['label' => 'Pengguna', 'icon' => 'manage_accounts', 'route' => 'users', 'perm' => 'users.manage', 'enabled' => true, 'icon_color' => 'variant'],
+            ['label' => 'Pengaturan', 'icon' => 'settings', 'route' => 'settings', 'perm' => 'settings.manage', 'enabled' => true, 'icon_color' => 'variant'],
         ],
     ],
 ];

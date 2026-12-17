@@ -64,7 +64,7 @@ Catatan desain:
 |---|---|---|
 | `login`, `logout` | Auth | 1 ✅ |
 | `dashboard` | Ringkasan | 1 ✅ |
-| `products`, `categories`, `units`, `suppliers`, `buyers`, `users`, `settings` (+ `.store/.update/.delete`) | Master data | 2 |
+| `products`, `categories`, `units`, `suppliers`, `buyers`, `users`, `settings` (+ `.store/.update/.delete`) | Master data | 2 ✅ |
 | `purchases`, `purchases.show`, `receipts`, `receipts.create`, `payments` (hutang) | Pembelian & GRN | 3 |
 | `sales`, `sales.show`, `deliveries`, `deliveries.create`, `payments` (piutang) | Penjualan & Surat Jalan | 4 |
 | `stock-movements`, `stock-adjustments`, `cash` | Stok & Kas | 5 |

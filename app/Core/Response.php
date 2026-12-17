@@ -32,6 +32,17 @@ final class Response
         self::redirect($fallback !== '' ? $fallback : url('dashboard'));
     }
 
+    /** Redirect ke route dengan membawa input lama & error validasi. */
+    public static function redirectWithErrors(string $route, array $params, array $old, array $errors, string $flash = ''): never
+    {
+        Session::putOld($old);
+        Session::putErrors($errors);
+        if ($flash !== '') {
+            Session::flash('error', $flash);
+        }
+        self::redirect(url($route, $params));
+    }
+
     public static function json(array $payload, int $status = 200): never
     {
         http_response_code($status);
