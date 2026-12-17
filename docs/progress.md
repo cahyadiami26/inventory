@@ -12,7 +12,7 @@ Status legenda: ✅ selesai · 🚧 sedang berjalan · ⏳ belum mulai
 |---|---|---|
 | 1 | Fondasi: skema DB, core, auth/RBAC, installer, layout dashboard | ✅ Selesai |
 | 2 | Master data (barang, kategori, satuan, supplier, buyer, pengguna, pengaturan) | ✅ Selesai |
-| 3 | Pembelian, GRN parsial, mutasi IN, hutang & pembayaran | ⏳ Menunggu konfirmasi |
+| 3 | Pembelian, GRN parsial, mutasi IN, hutang & pembayaran | ✅ Selesai |
 | 4 | Penjualan, surat jalan parsial, mutasi OUT, piutang & pembayaran | ⏳ |
 | 5 | Stock opname, kartu stok, arus kas | ⏳ |
 | 6 | Dokumen cetak (Invoice, GRN, Surat Jalan) & laporan | ⏳ |
@@ -78,9 +78,38 @@ Status legenda: ✅ selesai · 🚧 sedang berjalan · ⏳ belum mulai
 - `POST` untuk update/hapus memakai route terpisah (mis. `products.update`) agar seragam dengan pola form HTML + CSRF.
 - Validasi `is_active` memakai `Request::bool()` sehingga nilai `"0"` dari select terbaca nonaktif dengan benar.
 
-## Batch 3 — Pembelian & Penerimaan ⏳
+## Batch 3 — Pembelian, Penerimaan (GRN), Hutang & Pembayaran ✅
 
-Rencana: PO list/form/detail, GRN penuh & parsial, mutasi stok IN otomatis (transaksi DB + lock), hutang usaha, catat pembayaran + update status, kas keluar otomatis.
+**Tanggal:** 2026-12-17
+
+### Hasil
+- **Service inti baru:**
+  - `App\Services\StockService::record()` — satu-satunya pintu perubahan stok: kunci baris produk (`SELECT … FOR UPDATE`), validasi stok cukup untuk `out`, update `products.current_stock`, `buy_price_last` bila mutasi `in` dengan harga beli, insert `stock_movements` lengkap dengan `stock_before`/`stock_after`.
+  - `App\Services\PaymentService` — logika status pembayaran terpusat untuk `purchase` & `sale`: `totalPaid()`, `statusFromAmounts()`, `recalculate()`, `record()` di dalam `Database::transaction` (kunci dokumen → tolak overpayment & tagihan lunas → tipe otomatis `dp`/`installment`/`full` → nomor `PAY-YYYYMM-XXX` → insert `payments` → hitung ulang `paid_amount`/`payment_status` → insert `cash_transactions` kas keluar untuk pembelian / kas masuk untuk penjualan), `remaining()`, `methodLabel()`, `typeLabel()`.
+- **Purchase Order** (`purchases`, `purchases.show`, `purchases.store`, `purchases.update`, `purchases.delete`) — nomor `PO-YYYYMM-XXX`; form dinamis multi-item (tambah/hapus baris, harga beli terisi otomatis dari `buy_price_last`, subtotal/diskon/total realtime di sisi klien); filter cari + supplier + status GRN + status bayar; ubah PO hanya saat `receipt_status = pending` dan total baru tidak boleh lebih kecil dari pembayaran yang sudah masuk; hapus PO hanya bila belum ada GRN & pembayaran; halaman detail menampilkan item (qty pesan/diterima/sisa), riwayat GRN, ringkasan tagihan, form catat pembayaran, dan riwayat pembayaran. **PO tidak mengubah stok.**
+- **Penerimaan Barang / GRN** (`receipts`, `receipts.create`, `receipts.store`, `receipts.show`) — nomor `GRN-YYYYMM-XXX`; pilih PO yang masih `pending`/`partial`, isi qty diterima per item (boleh 0, boleh sebagian); `GoodsReceipt::receive()` berjalan dalam satu transaksi: kunci PO & item → tolak qty melebihi sisa pesanan → insert `goods_receipts` + `goods_receipt_items` → `purchase_items.qty_received += qty` → `StockService::record(..., 'in', ..., unitCost: harga beli PO)` → update `purchases.receipt_status` (`pending` → `partial` → `received`). Tombol bantu "Isi semua sesuai sisa (terima penuh)" & "Kosongkan"; PO yang sudah lengkap menampilkan banner khusus, bukan form.
+- **Hutang & Piutang** (`payments`, `payments.store`) — halaman bertab: Hutang Usaha (PO belum lunas) dan Piutang Usaha (invoice belum lunas); ringkasan total hutang & piutang; filter cari + status (`unpaid`/`partial`); penanda jatuh tempo terlewati; modal "Catat Pembayaran" (jumlah, metode cash/transfer/qris, tanggal, catatan) + tabel pembayaran terbaru. Pembayaran juga bisa dicatat langsung dari halaman detail PO. Overpayment & pembayaran atas tagihan lunas ditolak dengan pesan jelas; nominal/method/tanggal tervalidasi; error mengembalikan isian form.
+- **Model baru:** `Purchase`, `GoodsReceipt`, `Payment`. **Controller baru:** `PurchaseController`, `ReceiptController`, `PaymentController`. **View baru:** `purchases/index`, `purchases/show`, `receipts/index`, `receipts/create`, `receipts/show`, `payments/index`.
+- **Route & menu:** 11 route baru di `config/app.php`; menu *Purchase Order*, *Penerimaan (GRN)*, *Hutang & Piutang* diaktifkan (`enabled: true`), badge PO terbuka (`po_open`) kini terhitung untuk PO `pending`/`partial`; CSS Tailwind di-rebuild (18.2 KB).
+- **RBAC:** `gudang` mendapat tambahan `payments.view` (hanya melihat daftar hutang usaha yang belum lunas — tanpa tombol bayar; permintaan tab piutang diarahkan ke hutang). `sales` tetap tidak bisa mengakses modul pembelian (403), dan halaman *Hutang & Piutang* bagi `sales` hanya menampilkan sisi piutang. `payments.store` memeriksa sisi dokumen: pembayaran pembelian butuh `purchases.view`, penjualan butuh `sales.view`. Kolom harga satuan/subtotal/total PO, ringkasan tagihan, dan form pembayaran disembunyikan untuk pengguna tanpa `cost.view`/`purchases.manage`/`payments.manage` (gudang melihat qty & status GRN saja).
+
+### Pengujian (PHP 8.3 WASM + MySQL 5.7, database di-reset dari nol)
+- Lint AST 66 file PHP → **0 error**. Seluruh halaman baru (purchases, purchases.show, purchases?edit, receipts, receipts.create, receipts.show, payments tab pembelian & penjualan) → **HTTP 200**, HTML valid (0 tag rusak).
+- **PO → GRN penuh:** PO 2 item + diskon 50.000 → `PO-202612-003` (subtotal 760.000, total 710.000, status `pending`/`unpaid`; stok belum berubah). GRN penuh → `GRN-202612-003`; mutasi `in` tercatat (`stock_before`→`stock_after`), stok BRS-05 80→90 & ARM-01 0→5, `qty_received = qty_ordered`, PO `received`.
+- **GRN parsial:** terima 4 dari 10 → `GRN-202612-002`, stok 80→84, PO `partial`; sisa diterima di GRN berikutnya (6 + 5) → PO `received`, stok 90 & 5. Over-receipt (11 > sisa 10) ditolak "melebihi sisa pesanan (10)" tanpa meninggalkan baris GRN/mutasi (transaksi rollback). GRN setelah PO `received` ditolak "Semua barang pada PO ini sudah diterima"; halaman form menampilkan banner "sudah diterima lengkap".
+- **Harga beli terakhir:** GRN ARM-01 @31.000 → `buy_price_last` 28.000 → 31.000.
+- **Hutang & pembayaran:** DP 200.000 → `PAY-202612-003` (tipe `dp`), PO `partial`, sisa 510.000, kas keluar 200.000; cicilan 100.000 (`installment`); pelunasan 410.000 (`full`) → PO `paid`, sisa 0; overpayment 600.000 ditolak "melebihi sisa tagihan (Rp 510.000)"; bayar setelah lunas ditolak "Tagihan ini sudah lunas". Semua pembayaran menulis `cash_transactions` (out / kategori `pembelian`) dengan referensi payment. Pembayaran piutang (`reference_type = sale`) dari halaman Hutang & Piutang berhasil melunasi INV-202612-001 & 002 (kas masuk). Setelah semua lunas, tab menampilkan "Tidak ada hutang/piutang usaha yang belum lunas".
+- **Edit & hapus PO:** edit PO `pending` (ubah qty, ganti item, ubah supplier & diskon) → total dihitung ulang; form ubah terisi data lama dengan benar; PO `received` → redirect ke detail dengan pesan tidak dapat diubah; hapus PO tanpa GRN/bayar berhasil, hapus PO `received`/berbayar ditolak; edit PO dengan total baru < yang sudah dibayar ditolak, total baru > dibayar → status dihitung ulang menjadi `partial`.
+- **Validasi:** supplier tidak ada, jatuh tempo < tanggal PO, diskon non-numerik, produk duplikat dalam satu PO, PO tanpa item, qty 0, GRN negatif, GRN semua 0, nominal 0, metode tidak valid, dokumen referensi tidak ada → semua ditolak dengan pesan; isian lama dikembalikan ke form.
+- **Filter & pencarian:** `purchases?q=Agro` (1 hasil), filter `payment_status=unpaid`, `receipts?q=Tahap` (0 hasil), `receipts` (3 GRN), `receipts.create` tanpa parameter menampilkan daftar PO terbuka (pending/partial).
+- **RBAC:** `sales` → 403 untuk purchases, purchases.show, receipts, receipts.create, POST purchases.store/receipts.store, POST payments.store (purchase); halaman payments untuk sales hanya menampilkan tab Piutang. `gudang` → 200 untuk purchases (tanpa form, tanpa kolom harga/total), purchases.show (tanpa harga/tagihan/form bayar), receipts, receipts.create, payments (hanya daftar hutang tanpa tombol bayar); 403 untuk POST purchases.store & POST payments.store.
+- Lint ulang setelah perubahan terakhir → 0 error; dashboard tetap HTTP 200.
+
+### Catatan
+- Nomor urut `PO`/`GRN`/`PAY` memakai `NumberSequence::next()` di dalam transaksi (baris sequence dikunci `FOR UPDATE`), sehingga aman dari duplikasi.
+- Stok hanya berubah lewat `StockService`; PO & invoice tidak pernah menyentuh `products.current_stock` secara langsung.
+- Form pembayaran di halaman detail PO menampilkan pesan error dari service (mis. overpayment) dan mempertahankan nominal/metode/catatan yang diketik; modal di halaman Hutang & Piutang otomatis terbuka kembali dengan data lama bila validasi gagal.
+- Baris form PO tanpa produk dipilih diabaikan (tidak dianggap error) agar baris kosong yang tersisa tidak menghalangi penyimpanan.
 
 ## Batch 4 — Penjualan & Surat Jalan ⏳
 

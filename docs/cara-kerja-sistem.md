@@ -36,12 +36,12 @@ Prinsip ini mencegah *double update*: stok hanya berubah lewat GRN, Surat Jalan,
 | Penerimaan barang (GRN) | ✅ | ✅ | ❌ |
 | Penjualan & Invoice | ✅ | ❌ | ✅ |
 | Surat Jalan | ✅ | ✅ | lihat |
-| Pembayaran | ✅ | ❌ | ✅ |
+| Pembayaran / Hutang & Piutang | ✅ | lihat hutang (tanpa catat bayar) | ✅ (piutang) |
 | Stock Opname | ✅ | ✅ | ❌ |
 | Laporan keuangan & harga beli/laba | ✅ | ❌ | ❌ |
 | Manajemen pengguna & pengaturan | ✅ | ❌ | ❌ |
 
-Role `gudang` sengaja tidak mendapat akses harga beli/laba (permission `cost.view`).
+Role `gudang` sengaja tidak mendapat akses harga beli/laba (permission `cost.view`) sehingga di daftar/detail PO ia hanya melihat qty & status penerimaan, dan di menu *Hutang & Piutang* hanya melihat daftar hutang usaha tanpa tombol bayar. Role `sales` hanya melihat sisi piutang pada menu tersebut.
 
 ## 3. Alur Pembelian & Barang Masuk
 
@@ -51,9 +51,11 @@ Role `gudang` sengaja tidak mendapat akses harga beli/laba (permission `cost.vie
    - Untuk tiap item: `stock_movements` tipe `in` (menyimpan `stock_before` dan `stock_after`), `products.current_stock += qty`, `purchase_items.qty_received += qty`.
    - `products.buy_price_last` diperbarui ke harga beli terakhir.
    - Semua dalam satu transaksi database (`BEGIN … COMMIT`), baris produk dikunci (`SELECT … FOR UPDATE`).
-3. **Bayar hutang** (menu *Hutang & Piutang* / tombol *Catat Pembayaran*): nominal penuh/DP/cicilan, metode cash/transfer/qris.
-   - `payments` dicatat dengan `reference_type = purchase`.
+3. **Bayar hutang** (menu *Hutang & Piutang* / form *Catat Pembayaran* di detail PO): nominal penuh/DP/cicilan, metode cash/transfer/qris.
+   - `payments` dicatat dengan `reference_type = purchase` (nomor `PAY-YYYYMM-XXX`, tipe otomatis `dp` → `installment` → `full`).
    - Status pembayaran PO dihitung ulang (lihat bagian 5) dan `cash_transactions` tipe `out` otomatis dibuat.
+   - Pembayaran melebihi sisa tagihan atau untuk tagihan yang sudah lunas ditolak.
+4. **Ubah / hapus PO**: hanya boleh saat `receipt_status = pending` (belum ada GRN). PO yang sudah punya pembayaran tidak bisa diubah ke total yang lebih kecil dari yang sudah dibayar. PO yang sudah punya GRN atau pembayaran tidak bisa dihapus.
 
 ## 4. Alur Penjualan & Pengiriman
 

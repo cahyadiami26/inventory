@@ -17,6 +17,9 @@
 use App\Controllers\AuthController;
 use App\Controllers\BuyerController;
 use App\Controllers\CategoryController;
+use App\Controllers\PaymentController;
+use App\Controllers\PurchaseController;
+use App\Controllers\ReceiptController;
 use App\Controllers\DashboardController;
 use App\Controllers\ProductController;
 use App\Controllers\SettingsController;
@@ -68,6 +71,23 @@ return [
 
     'settings' => ['methods' => ['GET'], 'handler' => [SettingsController::class, 'index'], 'perm' => 'settings.manage'],
     'settings.update' => ['methods' => ['POST'], 'handler' => [SettingsController::class, 'update'], 'perm' => 'settings.manage'],
+
+    // ------------------------------------------------------------------
+    // Pembelian, Penerimaan Barang (GRN), Hutang & Pembayaran (Batch 3)
+    // ------------------------------------------------------------------
+    'purchases' => ['methods' => ['GET'], 'handler' => [PurchaseController::class, 'index'], 'perm' => 'purchases.view'],
+    'purchases.store' => ['methods' => ['POST'], 'handler' => [PurchaseController::class, 'store'], 'perm' => 'purchases.manage'],
+    'purchases.show' => ['methods' => ['GET'], 'handler' => [PurchaseController::class, 'show'], 'perm' => 'purchases.view'],
+    'purchases.update' => ['methods' => ['POST'], 'handler' => [PurchaseController::class, 'update'], 'perm' => 'purchases.manage'],
+    'purchases.delete' => ['methods' => ['POST'], 'handler' => [PurchaseController::class, 'delete'], 'perm' => 'purchases.manage'],
+
+    'receipts' => ['methods' => ['GET'], 'handler' => [ReceiptController::class, 'index'], 'perm' => 'receipts.view'],
+    'receipts.create' => ['methods' => ['GET'], 'handler' => [ReceiptController::class, 'create'], 'perm' => 'receipts.manage'],
+    'receipts.store' => ['methods' => ['POST'], 'handler' => [ReceiptController::class, 'store'], 'perm' => 'receipts.manage'],
+    'receipts.show' => ['methods' => ['GET'], 'handler' => [ReceiptController::class, 'show'], 'perm' => 'receipts.view'],
+
+    'payments' => ['methods' => ['GET'], 'handler' => [PaymentController::class, 'index'], 'perm' => 'payments.view'],
+    'payments.store' => ['methods' => ['POST'], 'handler' => [PaymentController::class, 'store'], 'perm' => 'payments.manage'],
 
     // Halaman placeholder untuk modul yang belum diimplementasikan (dipakai sementara).
     'placeholder' => ['methods' => ['GET'], 'handler' => [DashboardController::class, 'placeholder']],

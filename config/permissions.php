@@ -20,6 +20,7 @@ return [
             'dashboard.view',
             'products.view',
             'purchases.view',
+            'payments.view',
             'receipts.view', 'receipts.manage',
             'deliveries.view', 'deliveries.manage',
             'stock.view', 'stock.adjust',
