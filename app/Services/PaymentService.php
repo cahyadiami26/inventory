@@ -145,6 +145,9 @@ final class PaymentService
             $status = self::recalculate($referenceType, $referenceId);
 
             // Arus kas otomatis: pembelian = kas keluar, penjualan = kas masuk.
+            $docNo = $referenceType === self::TYPE_SALE
+                ? ($doc['invoice_no'] ?? ('#' . $referenceId))
+                : ($doc['purchase_no'] ?? ('#' . $referenceId));
             Database::insert('cash_transactions', [
                 'trx_date'       => $paymentDate,
                 'type'           => $referenceType === self::TYPE_SALE ? 'in' : 'out',
@@ -153,7 +156,7 @@ final class PaymentService
                 'reference_id'   => $paymentId,
                 'amount'         => $amount,
                 'description'    => ($referenceType === self::TYPE_SALE ? 'Pembayaran penjualan ' : 'Pembayaran pembelian ')
-                    . ($doc['purchase_no'] ?? $doc['invoice_no'] ?? ('#' . $referenceId)),
+                    . $docNo . ' (' . $paymentNo . ')',
                 'created_by'     => $userId,
             ]);
 

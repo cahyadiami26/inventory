@@ -16,12 +16,15 @@
 
 use App\Controllers\AuthController;
 use App\Controllers\BuyerController;
+use App\Controllers\CashController;
 use App\Controllers\CategoryController;
 use App\Controllers\DeliveryController;
 use App\Controllers\PaymentController;
 use App\Controllers\PurchaseController;
 use App\Controllers\ReceiptController;
 use App\Controllers\SaleController;
+use App\Controllers\StockAdjustmentController;
+use App\Controllers\StockMovementController;
 use App\Controllers\DashboardController;
 use App\Controllers\ProductController;
 use App\Controllers\SettingsController;
@@ -104,6 +107,20 @@ return [
     'deliveries.create' => ['methods' => ['GET'], 'handler' => [DeliveryController::class, 'create'], 'perm' => 'deliveries.manage'],
     'deliveries.store' => ['methods' => ['POST'], 'handler' => [DeliveryController::class, 'store'], 'perm' => 'deliveries.manage'],
     'deliveries.show' => ['methods' => ['GET'], 'handler' => [DeliveryController::class, 'show'], 'perm' => 'deliveries.view'],
+
+    // ------------------------------------------------------------------
+    // Mutasi & Kartu Stok, Stock Opname, Arus Kas (Batch 5)
+    // ------------------------------------------------------------------
+    'stock-movements' => ['methods' => ['GET'], 'handler' => [StockMovementController::class, 'index'], 'perm' => 'stock.view'],
+    'stock-movements.card' => ['methods' => ['GET'], 'handler' => [StockMovementController::class, 'card'], 'perm' => 'stock.view'],
+
+    'stock-adjustments' => ['methods' => ['GET'], 'handler' => [StockAdjustmentController::class, 'index'], 'perm' => 'stock.adjust'],
+    'stock-adjustments.store' => ['methods' => ['POST'], 'handler' => [StockAdjustmentController::class, 'store'], 'perm' => 'stock.adjust'],
+    'stock-adjustments.show' => ['methods' => ['GET'], 'handler' => [StockAdjustmentController::class, 'show'], 'perm' => 'stock.adjust'],
+
+    'cash' => ['methods' => ['GET'], 'handler' => [CashController::class, 'index'], 'perm' => 'cash.view'],
+    'cash.store' => ['methods' => ['POST'], 'handler' => [CashController::class, 'store'], 'perm' => 'cash.manage'],
+    'cash.delete' => ['methods' => ['POST'], 'handler' => [CashController::class, 'delete'], 'perm' => 'cash.manage'],
 
     // Halaman placeholder untuk modul yang belum diimplementasikan (dipakai sementara).
     'placeholder' => ['methods' => ['GET'], 'handler' => [DashboardController::class, 'placeholder']],

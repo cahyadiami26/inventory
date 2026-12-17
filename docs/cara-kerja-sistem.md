@@ -89,13 +89,17 @@ payment_status:
 ## 6. Stock Opname & Kartu Stok
 
 - Koreksi stok **tidak pernah** menimpa `current_stock` langsung tanpa catatan.
-- Menu *Stock Opname* mencatat `stock_adjustments` (tipe `in`/`out`, qty, alasan) → otomatis menulis `stock_movements` (reference `adjustment`) → memperbarui `current_stock`.
-- **Kartu Stok** (menu *Mutasi & Kartu Stok*) menampilkan riwayat per barang: tanggal, tipe, qty, `stock_before`, `stock_after`, dokumen referensi (GRN/SJ/ADJ), dan user.
+- Menu *Stock Opname* (`stock-adjustments`) mencatat `stock_adjustments` (nomor `ADJ-YYYYMM-XXX`, tipe `in`/`out`, qty, alasan) → dalam satu transaksi: kunci produk → nomor ADJ → insert penyesuaian → `StockService::record(..., 'adjustment')` → `stock_movements` (reference `adjustment`, `stock_before`/`stock_after`) → memperbarui `current_stock`. Bila `out` melebihi stok, seluruh transaksi dibatalkan (rollback).
+- Detail penyesuaian (`stock-adjustments.show`) adalah bukti cetak A4 berisi barang, jenis, qty, stok sebelum → sesudah, alasan, user, dan kolom tanda tangan.
+- **Mutasi Stok** (menu *Mutasi & Kartu Stok*, `stock-movements`) menampilkan seluruh pergerakan (GRN, surat jalan, penyesuaian, stok awal) dengan ringkasan total masuk/keluar, filter barang/tipe/sumber/tanggal, stok sebelum & sesudah, nomor dokumen referensi, dan user.
+- **Kartu Stok** (`stock-movements.card`) menampilkan riwayat kronologis satu barang: baris **Saldo Awal** (akumulasi mutasi sebelum `date_from`), kolom Masuk / Keluar / **Saldo berjalan** (dihitung ulang dari saldo awal — arah `adjustment` dihitung sebagai masuk), dan baris **Saldo Akhir**, siap dicetak A4.
 
-## 7. Kas
+## 7. Kas (Arus Kas)
 
-- `cash_transactions` mencatat seluruh uang masuk/keluar: otomatis dari `payments` (`in` untuk penjualan, `out` untuk pembelian) + transaksi operasional manual (listrik, bensin, gaji, dll).
-- Laporan Kas menampilkan Tanggal, Keterangan, Kas Masuk, Kas Keluar, dan **saldo berjalan**.
+- `cash_transactions` mencatat seluruh uang masuk/keluar: otomatis dari `payments` (`in` kategori `penjualan` untuk penjualan, `out` kategori `pembelian` untuk pembelian; `reference_type='payment'`) + transaksi manual (`reference_type='manual'`) dengan kategori `operasional`, `gaji`, `transport`, `modal`, `lainnya` (tipe `in` atau `out`).
+- Halaman *Arus Kas* (`cash`) menampilkan 3 kartu ringkasan keseluruhan (total masuk, total keluar, saldo kas) dan buku kas: Tanggal, Keterangan, Kategori, Jenis, Kas Masuk, Kas Keluar, **Saldo berjalan**, Sumber (Otomatis + nomor `PAY-…` / Manual), dan user pencatat; dilengkapi filter cari/jenis/kategori/sumber/rentang tanggal.
+- Transaksi manual diinput lewat form di halaman kas (butuh `cash.manage`). Hanya transaksi manual yang bisa dihapus; transaksi otomatis dari pembayaran dilindungi dan harus dibatalkan lewat modul pembayaran terkait.
+- Hak akses: `cash.view` (lihat halaman kas — admin, owner, sales) dan `cash.manage` (input/hapus transaksi manual — admin, owner); mutasi/kartu stok butuh `stock.view`, stock opname butuh `stock.adjust` (admin, owner, gudang).
 
 ## 8. Dokumen Cetak
 

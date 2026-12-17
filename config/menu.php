@@ -18,7 +18,7 @@ return [
             ['label' => 'Purchase Order', 'icon' => 'shopping_cart', 'route' => 'purchases', 'perm' => 'purchases.view', 'enabled' => true, 'badge' => 'po_open', 'badge_color' => 'primary'],
             ['label' => 'Penjualan & Invoice', 'icon' => 'receipt_long', 'route' => 'sales', 'perm' => 'sales.view', 'enabled' => true, 'badge' => 'sale_open', 'badge_color' => 'primary'],
             ['label' => 'Hutang & Piutang', 'icon' => 'account_balance_wallet', 'route' => 'payments', 'perm' => 'payments.view', 'enabled' => true, 'icon_color' => 'warning'],
-            ['label' => 'Arus Kas', 'icon' => 'payments', 'route' => 'cash', 'perm' => 'cash.view', 'enabled' => false, 'icon_color' => 'secondary'],
+            ['label' => 'Arus Kas', 'icon' => 'payments', 'route' => 'cash', 'perm' => 'cash.view', 'enabled' => true, 'icon_color' => 'secondary'],
         ],
     ],
     [
@@ -26,8 +26,8 @@ return [
         'items' => [
             ['label' => 'Penerimaan (GRN)', 'icon' => 'inventory', 'route' => 'receipts', 'perm' => 'receipts.view', 'enabled' => true, 'icon_color' => 'secondary'],
             ['label' => 'Surat Jalan', 'icon' => 'local_shipping', 'route' => 'deliveries', 'perm' => 'deliveries.view', 'enabled' => true, 'icon_color' => 'secondary'],
-            ['label' => 'Mutasi & Kartu Stok', 'icon' => 'swap_horiz', 'route' => 'stock-movements', 'perm' => 'stock.view', 'enabled' => false, 'icon_color' => 'variant'],
-            ['label' => 'Stock Opname', 'icon' => 'fact_check', 'route' => 'stock-adjustments', 'perm' => 'stock.adjust', 'enabled' => false, 'icon_color' => 'variant'],
+            ['label' => 'Mutasi & Kartu Stok', 'icon' => 'swap_horiz', 'route' => 'stock-movements', 'perm' => 'stock.view', 'enabled' => true, 'icon_color' => 'variant'],
+            ['label' => 'Stock Opname', 'icon' => 'fact_check', 'route' => 'stock-adjustments', 'perm' => 'stock.adjust', 'enabled' => true, 'icon_color' => 'variant'],
         ],
     ],
     [

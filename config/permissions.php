@@ -33,6 +33,7 @@ return [
             'sales.view', 'sales.manage',
             'deliveries.view',
             'payments.view', 'payments.manage',
+            'cash.view',
             'reports.sales',
         ],
     ],
