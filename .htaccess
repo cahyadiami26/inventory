@@ -1,0 +1,30 @@
+# StokFlow — Apache configuration
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Tolak akses langsung ke folder internal aplikasi.
+  RewriteRule ^(app|config|resources|storage|tests|docs)(/|$) - [F,L]
+  RewriteRule ^database/(?!install\.php$).*$ - [F,L]
+
+  # Blokir file tersembunyi (.env, .git, dll).
+  RewriteRule (^|/)\. - [F,L]
+
+  # Jika memakai mode rewrite (opsional): /dashboard -> index.php?r=dashboard
+  # Aktifkan dengan menghapus tanda # pada baris di bawah dan set APP_BASE_URL.
+  # RewriteCond %{REQUEST_FILENAME} !-f
+  # RewriteCond %{REQUEST_FILENAME} !-d
+  # RewriteRule ^([a-z0-9\-]+)$ index.php?r=$1 [QSA,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set X-Frame-Options "SAMEORIGIN"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+<FilesMatch "\.(sql|md|log|lock|json|css\.map)$">
+  Require all denied
+</FilesMatch>

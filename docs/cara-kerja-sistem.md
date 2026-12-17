@@ -1,0 +1,130 @@
+# Cara Kerja Sistem — StokFlow
+
+Dokumen ini menjelaskan cara kerja sistem dari sisi pengguna dan logika bisnis di baliknya. Untuk rancangan teknis, lihat `docs/rancangan.md`; untuk rancangan awal dari pemilik, lihat `docs/rancangan-sistem.md`.
+
+## 1. Konsep Inti: Pemisahan Dokumen
+
+Sistem memisahkan secara tegas **dokumen transaksi/tagihan** (uang) dari **pergerakan fisik barang** (stok):
+
+| Kejadian | Dokumen | Efek ke Stok | Efek ke Uang |
+|---|---|---|---|
+| Pesan barang ke supplier | Purchase Order (`purchases`) | ❌ belum | Hutang usaha (bila belum lunas) |
+| Barang dari supplier tiba | Penerimaan Barang / GRN (`goods_receipts`) | ✅ **+ stok** (mutasi `IN`) | — |
+| Bayar DP/cicilan PO | Pembayaran (`payments`) | — | ↓ hutang |
+| Pesan barang ke buyer | Invoice (`sales`) | ❌ belum | Piutang usaha (bila belum lunas) |
+| Barang dikirim ke buyer | Surat Jalan (`delivery_orders`) | ✅ **− stok** (mutasi `OUT`) | — |
+| Terima DP/cicilan invoice | Pembayaran (`payments`) | — | ↓ piutang |
+| Koreksi/selisih stok | Stock Opname (`stock_adjustments`) | ✅ ± stok (mutasi `adjustment`) | — |
+
+Prinsip ini mencegah *double update*: stok hanya berubah lewat GRN, Surat Jalan, dan Stock Opname — semuanya tercatat di kartu stok.
+
+## 2. Login, Session & Hak Akses (RBAC)
+
+1. Pengguna membuka aplikasi → bila belum login diarahkan ke halaman **Masuk**.
+2. Kredensial diverifikasi terhadap tabel `users` (password di-hash bcrypt via `password_hash()`; verifikasi `password_verify()`; rehash otomatis bila perlu).
+3. Akun nonaktif (`is_active = 0`) tidak bisa login; riwayat transaksinya tetap ada.
+4. Setelah login, sesi menyimpan `user_id`; setiap transaksi otomatis mencatat `created_by`/`received_by` dari sesi (audit trail).
+5. Hak akses per role (lihat `config/permissions.php`):
+
+| Fitur | admin/owner | gudang | sales |
+|---|:---:|:---:|:---:|
+| Dashboard | ✅ | ✅ | ✅ |
+| Lihat barang | ✅ | ✅ | ✅ |
+| Kelola barang/supplier/kategori/satuan | ✅ | ❌ | ❌ |
+| Buyer | ✅ | ❌ | ✅ |
+| Purchase Order | ✅ | lihat | ❌ |
+| Penerimaan barang (GRN) | ✅ | ✅ | ❌ |
+| Penjualan & Invoice | ✅ | ❌ | ✅ |
+| Surat Jalan | ✅ | ✅ | lihat |
+| Pembayaran | ✅ | ❌ | ✅ |
+| Stock Opname | ✅ | ✅ | ❌ |
+| Laporan keuangan & harga beli/laba | ✅ | ❌ | ❌ |
+| Manajemen pengguna & pengaturan | ✅ | ❌ | ❌ |
+
+Role `gudang` sengaja tidak mendapat akses harga beli/laba (permission `cost.view`).
+
+## 3. Alur Pembelian & Barang Masuk
+
+1. **Buat Purchase Order** (`purchases` + `purchase_items`): pilih supplier, tanggal, jatuh tempo, isi barang & qty & harga beli. Status awal `receipt_status = pending`, `payment_status = unpaid`. **Stok belum berubah.**
+2. **Terima barang** di menu *Penerimaan (GRN)*: pilih PO, isi qty yang benar-benar tiba (boleh sebagian → status PO `partial`, penuh → `received`).
+   - Sistem membuat `goods_receipts` + `goods_receipt_items` (nomor `GRN-YYYYMM-XXX`).
+   - Untuk tiap item: `stock_movements` tipe `in` (menyimpan `stock_before` dan `stock_after`), `products.current_stock += qty`, `purchase_items.qty_received += qty`.
+   - `products.buy_price_last` diperbarui ke harga beli terakhir.
+   - Semua dalam satu transaksi database (`BEGIN … COMMIT`), baris produk dikunci (`SELECT … FOR UPDATE`).
+3. **Bayar hutang** (menu *Hutang & Piutang* / tombol *Catat Pembayaran*): nominal penuh/DP/cicilan, metode cash/transfer/qris.
+   - `payments` dicatat dengan `reference_type = purchase`.
+   - Status pembayaran PO dihitung ulang (lihat bagian 5) dan `cash_transactions` tipe `out` otomatis dibuat.
+
+## 4. Alur Penjualan & Pengiriman
+
+1. **Buat Invoice** (`sales` + `sale_items`): pilih buyer (tipe buyer menentukan harga default: `retail` → `sell_price_retail`, `grosir` → `sell_price_wholesale`, tetap bisa diubah manual), diskon, jatuh tempo. Status awal `delivery_status = pending`, `payment_status = unpaid`. **Stok belum berubah.**
+2. **Cetak Surat Jalan** di menu *Surat Jalan*: pilih invoice, isi qty kirim (boleh parsial), data supir & kendaraan.
+   - Sistem membuat `delivery_orders` + `delivery_order_items` (nomor `SJ-YYYYMM-XXX`).
+   - Untuk tiap item: validasi stok cukup → `stock_movements` tipe `out` (`stock_before/after`), `products.current_stock -= qty`, `sale_items.qty_delivered += qty`.
+   - Status invoice: `delivered` bila semua item terkirim penuh, `partial` bila sebagian.
+   - **Surat jalan tidak pernah menampilkan harga jual** — hanya qty & keterangan.
+3. **Terima pembayaran** (DP/cicilan/pelunasan): `payments` dengan `reference_type = sale`, status invoice dihitung ulang, `cash_transactions` tipe `in` dibuat otomatis.
+
+## 5. Logika Status Pembayaran & Hutang/Piutang
+
+Terpusat di `PaymentService` (batch 3–4), berlaku untuk `purchases` dan `sales`:
+
+```
+paid_amount   = SUM(payments.amount WHERE reference = faktur)
+remaining     = total_amount − paid_amount
+payment_status:
+    paid_amount = 0                          → unpaid   (Belum Lunas)
+    0 < paid_amount < total_amount           → partial  (Sebagian / DP / Cicilan)
+    paid_amount ≥ total_amount               → paid     (LUNAS)
+```
+
+- **Hutang Usaha** = `purchases` dengan `payment_status ≠ paid`; **Piutang Usaha** = `sales` dengan `payment_status ≠ paid`.
+- Pembayaran tidak boleh melebihi sisa tagihan (validasi di service).
+- Bila PO/invoice diedit setelah ada pembayaran, status dihitung ulang dari total baru (sisa bisa berubah).
+
+## 6. Stock Opname & Kartu Stok
+
+- Koreksi stok **tidak pernah** menimpa `current_stock` langsung tanpa catatan.
+- Menu *Stock Opname* mencatat `stock_adjustments` (tipe `in`/`out`, qty, alasan) → otomatis menulis `stock_movements` (reference `adjustment`) → memperbarui `current_stock`.
+- **Kartu Stok** (menu *Mutasi & Kartu Stok*) menampilkan riwayat per barang: tanggal, tipe, qty, `stock_before`, `stock_after`, dokumen referensi (GRN/SJ/ADJ), dan user.
+
+## 7. Kas
+
+- `cash_transactions` mencatat seluruh uang masuk/keluar: otomatis dari `payments` (`in` untuk penjualan, `out` untuk pembelian) + transaksi operasional manual (listrik, bensin, gaji, dll).
+- Laporan Kas menampilkan Tanggal, Keterangan, Kas Masuk, Kas Keluar, dan **saldo berjalan**.
+
+## 8. Dokumen Cetak
+
+Semua dokumen memakai **CSS print A4** (tombol Cetak / Ctrl+P, tanpa library PDF berat):
+
+- **Invoice Penjualan**: kop perusahaan, No. Invoice, data buyer, item + harga + diskon, total, sudah dibayar, **sisa tagihan**, riwayat pembayaran.
+- **Bukti Penerimaan Barang (GRN)**: nomor GRN, tanggal, PO referensi, data supplier, tabel qty dipesan vs qty diterima sekarang, tanda tangan Pengirim / Penerima Gudang / Mengetahui.
+- **Surat Jalan**: nomor SJ, tanggal, invoice referensi, buyer & alamat kirim, supir & kendaraan, tabel **qty kirim tanpa harga**, tanda tangan Gudang / Supir / Penerima + catatan "Barang telah diterima dalam kondisi baik dan cukup".
+
+## 9. Laporan
+
+| Laporan | Filter | Sumber |
+|---|---|---|
+| Pembelian | bulan/tahun/supplier | `purchases` + `suppliers` |
+| Penjualan | bulan/tahun/buyer | `sales` + `buyers` |
+| Hutang | bulan/tahun/semua | `purchases` belum lunas |
+| Piutang | bulan/tahun/semua | `sales` belum lunas |
+| Kas | harian/bulanan/tahunan | `cash_transactions` |
+| Stok & Kartu Stok | kategori/semua/per barang | `products` + `stock_movements` |
+
+## 10. Dashboard
+
+- **Nilai Persediaan** = Σ(`current_stock` × `buy_price_last`) produk aktif.
+- **PO Menunggu GRN** = jumlah PO berstatus `pending`/`partial` + berapa yang parsial.
+- **Siap Surat Jalan** = jumlah invoice berstatus `pending`/`partial`.
+- **Sisa Piutang & Hutang** = Σ sisa tagihan penjualan + pembelian belum lunas, plus jumlah jatuh tempo ≤ 7 hari.
+- **Grafik Mutasi 7 Hari** = total qty `in` vs `out` per hari dari `stock_movements`.
+- **Tabel antrean**: 5 mutasi terakhir, PO yang menunggu GRN, invoice yang menunggu SJ/pelunasan.
+
+## 11. Keamanan Singkat
+
+- Password bcrypt; tidak pernah disimpan/ ditampilkan plaintext.
+- Semua form POST memakai token CSRF; request tanpa token valid ditolak.
+- Semua query prepared statement; output HTML di-escape.
+- Role `gudang` dan `sales` dibatasi sesuai matriks di bagian 2.
+- Logout menghapus sesi; cookie sesi `httponly` + `samesite=Lax`.

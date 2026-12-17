@@ -1,0 +1,16 @@
+# Konfigurasi lokal & data sensitif
+.env
+storage/installed.lock
+storage/logs/*.log
+storage/sessions/sess_*
+storage/uploads/*
+!storage/uploads/.gitkeep
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Dependency (Tailwind CLI untuk build CSS, tidak di-commit)
+node_modules/
