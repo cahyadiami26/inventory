@@ -83,16 +83,34 @@ final class DashboardController
             0
         );
 
+        // Sisa tagihan dihitung netto setelah retur (total − retur − dibayar).
         $totalReceivable = (float) Database::fetchValue(
-            "SELECT COALESCE(SUM(total_amount - paid_amount), 0) FROM sales WHERE payment_status <> 'paid'",
+            "SELECT COALESCE(SUM(GREATEST(0, total_amount - return_amount - paid_amount)), 0)
+               FROM sales WHERE payment_status <> 'paid'",
             [],
             0
         );
         $totalPayable = (float) Database::fetchValue(
-            "SELECT COALESCE(SUM(total_amount - paid_amount), 0) FROM purchases WHERE payment_status <> 'paid'",
+            "SELECT COALESCE(SUM(GREATEST(0, total_amount - return_amount - paid_amount)), 0)
+               FROM purchases WHERE payment_status <> 'paid'",
             [],
             0
         );
+
+        // Retur posted bulan berjalan (RTS + RTP).
+        $monthStart = date('Y-m-01');
+        $monthEnd = date('Y-m-t');
+        $returCount = 0;
+        $returAmount = 0.0;
+        foreach (['purchase_returns' => 'purchase', 'sale_returns' => 'sale'] as $table => $direction) {
+            $row = Database::fetch(
+                "SELECT COUNT(*) AS c, COALESCE(SUM(total_amount), 0) AS total
+                   FROM `$table` WHERE status = 'posted' AND return_date BETWEEN ? AND ?",
+                [$monthStart, $monthEnd]
+            );
+            $returCount += (int) ($row['c'] ?? 0);
+            $returAmount += (float) ($row['total'] ?? 0);
+        }
         $dueSoon = (int) Database::fetchValue(
             "SELECT COUNT(*) FROM sales WHERE payment_status <> 'paid' AND due_date IS NOT NULL AND due_date <= DATE_ADD(CURDATE(), INTERVAL 7 DAY)",
             [],
@@ -115,6 +133,8 @@ final class DashboardController
             'total_payable' => $totalPayable,
             'due_soon' => $dueSoon,
             'low_stock' => $lowStock,
+            'retur_count' => $returCount,
+            'retur_amount' => $returAmount,
         ];
     }
 

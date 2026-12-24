@@ -21,6 +21,9 @@ use App\Controllers\CategoryController;
 use App\Controllers\DeliveryController;
 use App\Controllers\PaymentController;
 use App\Controllers\PrintController;
+use App\Controllers\PurchaseReturnController;
+use App\Controllers\SaleReturnController;
+use App\Controllers\SalesPersonController;
 use App\Controllers\PurchaseController;
 use App\Controllers\ReportController;
 use App\Controllers\ReceiptController;
@@ -131,8 +134,37 @@ return [
     'print.grn' => ['methods' => ['GET'], 'handler' => [PrintController::class, 'grn'], 'perm' => 'receipts.view'],
     'print.delivery' => ['methods' => ['GET'], 'handler' => [PrintController::class, 'delivery'], 'perm' => 'deliveries.view'],
 
-    'reports' => ['methods' => ['GET'], 'handler' => [ReportController::class, 'index'], 'perm' => ['reports.view', 'reports.sales', 'reports.stock']],
-    'reports.export' => ['methods' => ['GET'], 'handler' => [ReportController::class, 'export'], 'perm' => ['reports.view', 'reports.sales', 'reports.stock']],
+    'reports' => ['methods' => ['GET'], 'handler' => [ReportController::class, 'index'], 'perm' => ['reports.view', 'reports.sales', 'reports.stock', 'reports.returns', 'commissions.view']],
+    'reports.export' => ['methods' => ['GET'], 'handler' => [ReportController::class, 'export'], 'perm' => ['reports.view', 'reports.sales', 'reports.stock', 'reports.returns', 'commissions.view']],
+
+    // ------------------------------------------------------------------
+    // Retur, Sales Person, Komisi & Diskon (Batch 7)
+    // ------------------------------------------------------------------
+    'returns' => ['methods' => ['GET'], 'handler' => [SaleReturnController::class, 'index'], 'perm' => 'returns.view'],
+    'sale-returns.create' => ['methods' => ['GET'], 'handler' => [SaleReturnController::class, 'create'], 'perm' => 'returns.manage'],
+    'sale-returns.store' => ['methods' => ['POST'], 'handler' => [SaleReturnController::class, 'store'], 'perm' => 'returns.manage'],
+    'sale-returns.show' => ['methods' => ['GET'], 'handler' => [SaleReturnController::class, 'show'], 'perm' => 'returns.view'],
+    'sale-returns.post' => ['methods' => ['POST'], 'handler' => [SaleReturnController::class, 'post'], 'perm' => 'returns.post'],
+    'sale-returns.void' => ['methods' => ['POST'], 'handler' => [SaleReturnController::class, 'void'], 'perm' => 'returns.post'],
+    'sale-returns.settle' => ['methods' => ['POST'], 'handler' => [SaleReturnController::class, 'settle'], 'perm' => 'returns.post'],
+    'sale-returns.delete' => ['methods' => ['POST'], 'handler' => [SaleReturnController::class, 'delete'], 'perm' => 'returns.manage'],
+
+    'purchase-returns' => ['methods' => ['GET'], 'handler' => [PurchaseReturnController::class, 'index'], 'perm' => 'returns.view'],
+    'purchase-returns.create' => ['methods' => ['GET'], 'handler' => [PurchaseReturnController::class, 'create'], 'perm' => 'returns.manage'],
+    'purchase-returns.store' => ['methods' => ['POST'], 'handler' => [PurchaseReturnController::class, 'store'], 'perm' => 'returns.manage'],
+    'purchase-returns.show' => ['methods' => ['GET'], 'handler' => [PurchaseReturnController::class, 'show'], 'perm' => 'returns.view'],
+    'purchase-returns.post' => ['methods' => ['POST'], 'handler' => [PurchaseReturnController::class, 'post'], 'perm' => 'returns.post'],
+    'purchase-returns.void' => ['methods' => ['POST'], 'handler' => [PurchaseReturnController::class, 'void'], 'perm' => 'returns.post'],
+    'purchase-returns.settle' => ['methods' => ['POST'], 'handler' => [PurchaseReturnController::class, 'settle'], 'perm' => 'returns.post'],
+    'purchase-returns.delete' => ['methods' => ['POST'], 'handler' => [PurchaseReturnController::class, 'delete'], 'perm' => 'returns.manage'],
+
+    'sales-persons' => ['methods' => ['GET'], 'handler' => [SalesPersonController::class, 'index'], 'perm' => 'salespersons.view'],
+    'sales-persons.store' => ['methods' => ['POST'], 'handler' => [SalesPersonController::class, 'store'], 'perm' => 'salespersons.manage'],
+    'sales-persons.update' => ['methods' => ['POST'], 'handler' => [SalesPersonController::class, 'update'], 'perm' => 'salespersons.manage'],
+    'sales-persons.delete' => ['methods' => ['POST'], 'handler' => [SalesPersonController::class, 'delete'], 'perm' => 'salespersons.manage'],
+
+    'print.sale-return' => ['methods' => ['GET'], 'handler' => [PrintController::class, 'saleReturn'], 'perm' => 'returns.view'],
+    'print.purchase-return' => ['methods' => ['GET'], 'handler' => [PrintController::class, 'purchaseReturn'], 'perm' => 'returns.view'],
 
     // Halaman placeholder untuk modul yang belum diimplementasikan (dipakai sementara).
     'placeholder' => ['methods' => ['GET'], 'handler' => [DashboardController::class, 'placeholder']],

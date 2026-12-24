@@ -19,6 +19,7 @@ return [
             ['label' => 'Penjualan & Invoice', 'icon' => 'receipt_long', 'route' => 'sales', 'perm' => 'sales.view', 'enabled' => true, 'badge' => 'sale_open', 'badge_color' => 'primary'],
             ['label' => 'Hutang & Piutang', 'icon' => 'account_balance_wallet', 'route' => 'payments', 'perm' => 'payments.view', 'enabled' => true, 'icon_color' => 'warning'],
             ['label' => 'Arus Kas', 'icon' => 'payments', 'route' => 'cash', 'perm' => 'cash.view', 'enabled' => true, 'icon_color' => 'secondary'],
+            ['label' => 'Retur', 'icon' => 'assignment_return', 'route' => 'returns', 'perm' => 'returns.view', 'enabled' => true, 'icon_color' => 'warning'],
         ],
     ],
     [
@@ -42,6 +43,7 @@ return [
             ['label' => 'Barang & Satuan', 'icon' => 'warehouse', 'route' => 'products', 'perm' => 'products.view', 'enabled' => true, 'icon_color' => 'variant'],
             ['label' => 'Supplier', 'icon' => 'storefront', 'route' => 'suppliers', 'perm' => 'master.manage', 'enabled' => true, 'icon_color' => 'variant'],
             ['label' => 'Buyer / Pelanggan', 'icon' => 'groups', 'route' => 'buyers', 'perm' => 'buyers.view', 'enabled' => true, 'icon_color' => 'variant'],
+            ['label' => 'Sales Person', 'icon' => 'badge', 'route' => 'sales-persons', 'perm' => 'salespersons.view', 'enabled' => true, 'icon_color' => 'variant'],
             ['label' => 'Pengguna', 'icon' => 'manage_accounts', 'route' => 'users', 'perm' => 'users.manage', 'enabled' => true, 'icon_color' => 'variant'],
             ['label' => 'Pengaturan', 'icon' => 'settings', 'route' => 'settings', 'perm' => 'settings.manage', 'enabled' => true, 'icon_color' => 'variant'],
         ],

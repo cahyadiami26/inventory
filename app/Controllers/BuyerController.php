@@ -27,6 +27,7 @@ final class BuyerController extends Controller
             'title' => 'Buyer / Pelanggan',
             'activeRoute' => 'buyers',
             'buyers' => $result['rows'],
+            'salesPersons' => \App\Models\SalesPerson::all(true),
             'pagination' => $pagination,
             'search' => $search,
             'type' => $type,
@@ -93,6 +94,7 @@ final class BuyerController extends Controller
             'phone'        => $request->str('phone'),
             'address'      => $request->str('address'),
             'credit_limit' => $request->float('credit_limit'),
+            'sales_person_id' => $request->int('sales_person_id'),
             'is_active'    => $request->bool('is_active') ? 1 : 0,
         ];
     }

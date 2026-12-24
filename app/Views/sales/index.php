@@ -27,11 +27,12 @@ if (is_array($oldItems) && $oldItems !== []) {
             'product_id' => (int) ($it['product_id'] ?? 0),
             'qty'        => (int) ($it['qty'] ?? 1),
             'unit_price' => (float) ($it['unit_price'] ?? 0),
+            'discount'   => (float) ($it['discount'] ?? 0),
         ];
     }
 }
 if ($formItems === []) {
-    $formItems = [['product_id' => 0, 'qty' => 1, 'unit_price' => 0]];
+    $formItems = [['product_id' => 0, 'qty' => 1, 'unit_price' => 0, 'discount' => 0]];
 }
 
 $val = static function (string $key, mixed $default = '') use ($old, $editing): string {
@@ -116,7 +117,7 @@ foreach ($buyers as $b) {
         <select class="select-base" id="buyer_id" name="buyer_id" required>
           <option value="">— Pilih buyer —</option>
           <?php foreach ($buyers as $b): ?>
-            <option value="<?= (int) $b['id'] ?>" data-type="<?= e($b['type']) ?>"<?= selected($b['id'], $buyerVal()) ?>>
+            <option value="<?= (int) $b['id'] ?>" data-type="<?= e($b['type']) ?>" data-salesperson="<?= (int) ($b['sales_person_id'] ?? 0) ?>"<?= selected($b['id'], $buyerVal()) ?>>
               <?= e($b['name']) ?> (<?= e($b['code']) ?>) — <?= $b['type'] === 'grosir' ? 'Grosir' : 'Retail' ?>
             </option>
           <?php endforeach; ?>
@@ -131,6 +132,27 @@ foreach ($buyers as $b) {
         </select>
         <?= form_error($errors, 'price_type') ?>
       </div>
+      <?php if (($commission['enabled'] ?? false) && ($canSeeCommission ?? false)): ?>
+        <div>
+          <label class="label-base" for="sales_person_id">Sales Person</label>
+          <select class="select-base" id="sales_person_id" name="sales_person_id">
+            <option value="">— Tanpa sales —</option>
+            <?php foreach (($salesPersons ?? []) as $sp): ?>
+              <option value="<?= (int) $sp['id'] ?>"<?= selected($sp['id'], $old['sales_person_id'] ?? ($editing['sales_person_id'] ?? '')) ?>><?= e($sp['name']) ?> (<?= e($sp['code']) ?>) · <?= num_id($sp['default_rate'], 2) ?>%</option>
+            <?php endforeach; ?>
+          </select>
+          <?= form_error($errors, 'sales_person_id') ?>
+        </div>
+        <div>
+          <label class="label-base" for="commission_rate">Komisi Invoice (%)<?= ($commission['mode'] ?? '') === 'per_invoice' ? ' <span class="text-light-error">*</span>' : '' ?></label>
+          <input class="input-base" type="number" min="0" max="100" step="0.01" id="commission_rate" name="commission_rate"
+                 value="<?= e($old['commission_rate'] ?? (isset($editing['commission_rate']) && $editing['commission_rate'] !== null ? (string) (0 + $editing['commission_rate']) : '')) ?>"
+                 placeholder="<?= ($commission['mode'] ?? '') === 'per_invoice' ? 'Wajib diisi' : 'Kosongkan = ikut rate sales' ?>"
+                 data-mode="<?= e($commission['mode'] ?? 'cash') ?>">
+          <?= form_error($errors, 'commission_rate') ?>
+          <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Mode: <?= e(\App\Services\CommissionService::modeLabel($commission['mode'] ?? 'cash')) ?></p>
+        </div>
+      <?php endif; ?>
       <div>
         <label class="label-base" for="sale_date">Tanggal Invoice <span class="text-light-error">*</span></label>
         <input class="input-base" type="date" id="sale_date" name="sale_date" value="<?= $val('sale_date', today()) ?>" required>
@@ -159,6 +181,7 @@ foreach ($buyers as $b) {
               <th style="min-width: 260px;">Barang</th>
               <th style="width: 110px;">Qty</th>
               <th style="width: 170px;">Harga Satuan</th>
+              <th style="width: 150px;">Diskon Item (Rp)</th>
               <th style="width: 160px;" class="text-right">Subtotal</th>
               <th style="width: 56px;"></th>
             </tr>
@@ -181,6 +204,7 @@ foreach ($buyers as $b) {
                 </td>
                 <td><input class="input-base item-qty" type="number" min="1" step="1" name="qty[]" value="<?= (int) $it['qty'] ?>" aria-label="Qty"></td>
                 <td><input class="input-base item-price" type="number" min="0" step="1" name="unit_price[]" value="<?= (float) $it['unit_price'] ?>" aria-label="Harga satuan"></td>
+                <td><input class="input-base item-discount" type="number" min="0" step="1" name="discount[]" value="<?= (float) ($it['discount'] ?? 0) ?>" aria-label="Diskon item"></td>
                 <td class="text-right tabular-nums item-subtotal">Rp 0</td>
                 <td class="text-right">
                   <button type="button" class="remove-row inline-flex items-center justify-center w-8 h-8 rounded text-light-error hover:bg-light-error-container transition-colors duration-state-change" title="Hapus baris" aria-label="Hapus baris">
@@ -202,11 +226,12 @@ foreach ($buyers as $b) {
       </div>
       <div class="p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
         <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Subtotal</span><span class="tabular-nums" id="sale-subtotal">Rp 0</span></div>
-        <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Diskon</span><span class="tabular-nums" id="sale-discount">Rp 0</span></div>
+        <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Diskon Item</span><span class="tabular-nums" id="sale-item-discount">Rp 0</span></div>
+        <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Diskon Invoice</span><span class="tabular-nums" id="sale-discount">Rp 0</span></div>
         <div class="flex items-center justify-between font-title text-title-lg text-light-on-surface border-t border-light-outline-variant pt-gutter-xs"><span>Total Invoice</span><span class="tabular-nums" id="sale-total">Rp 0</span></div>
         <div class="pt-gutter-xs">
-          <label class="label-base" for="discount">Diskon (Rp)</label>
-          <input class="input-base" type="number" min="0" step="1" id="discount" name="discount" value="<?= $val('discount', 0) ?>">
+          <label class="label-base" for="discount">Diskon Invoice / Global (Rp)</label>
+          <input class="input-base" type="number" min="0" step="1" id="discount" name="invoice_discount" value="<?= $val('discount', 0) ?>">
         </div>
         <?= form_error($errors, 'discount') ?>
       </div>
@@ -386,17 +411,22 @@ foreach ($buyers as $b) {
 
   function recalc() {
     var subtotalTotal = 0;
+    var itemDiscountTotal = 0;
     body.querySelectorAll('.item-row').forEach(function (row) {
       var qty = Number(row.querySelector('.item-qty').value) || 0;
       var price = Number(row.querySelector('.item-price').value) || 0;
-      var sub = qty * price;
-      subtotalTotal += sub;
+      var lineDiscountInput = row.querySelector('.item-discount');
+      var lineDiscount = Math.min(Math.max(0, Number(lineDiscountInput.value) || 0), qty * price);
+      var sub = Math.max(0, qty * price - lineDiscount);
+      subtotalTotal += qty * price;
+      itemDiscountTotal += lineDiscount;
       row.querySelector('.item-subtotal').textContent = formatRupiah(sub);
     });
     var discount = Number(document.getElementById('discount').value) || 0;
     document.getElementById('sale-subtotal').textContent = formatRupiah(subtotalTotal);
+    document.getElementById('sale-item-discount').textContent = formatRupiah(itemDiscountTotal);
     document.getElementById('sale-discount').textContent = formatRupiah(discount);
-    document.getElementById('sale-total').textContent = formatRupiah(Math.max(0, subtotalTotal - discount));
+    document.getElementById('sale-total').textContent = formatRupiah(Math.max(0, subtotalTotal - itemDiscountTotal - discount));
   }
 
   function bindRow(row) {
@@ -406,6 +436,8 @@ foreach ($buyers as $b) {
     });
     row.querySelector('.item-qty').addEventListener('input', recalc);
     row.querySelector('.item-price').addEventListener('input', recalc);
+    var discountInput = row.querySelector('.item-discount');
+    if (discountInput) { discountInput.addEventListener('input', recalc); }
     row.querySelector('.remove-row').addEventListener('click', function () {
       if (body.querySelectorAll('.item-row').length > 1) {
         row.remove();
@@ -424,6 +456,13 @@ foreach ($buyers as $b) {
       // Tipe buyer menentukan default tipe harga; harga baris diisi ulang.
       priceTypeSelect.value = type;
       body.querySelectorAll('.item-row').forEach(function (row) { applyPriceForRow(row, true); });
+      // Default sales person mengikuti buyer (bila belum dipilih).
+      var spSelect = document.getElementById('sales_person_id');
+      if (spSelect && !spSelect.dataset.touched) {
+        var opt = buyerSelect.options[buyerSelect.selectedIndex];
+        var sp = opt ? opt.getAttribute('data-salesperson') : '';
+        if (sp && sp !== '0') { spSelect.value = sp; }
+      }
       recalc();
     });
   }
@@ -444,12 +483,19 @@ foreach ($buyers as $b) {
     row.querySelector('.item-product').value = '';
     row.querySelector('.item-qty').value = 1;
     row.querySelector('.item-price').value = 0;
+    row.querySelector('.item-discount').value = 0;
     row.querySelector('.item-subtotal').textContent = 'Rp 0';
     body.appendChild(row);
     bindRow(row);
     recalc();
   });
 
+  var spSelectEl = document.getElementById('sales_person_id');
+  if (spSelectEl) { spSelectEl.addEventListener('change', function () { spSelectEl.dataset.touched = '1'; }); }
+  var rateInput = document.getElementById('commission_rate');
+  if (rateInput && rateInput.getAttribute('data-mode') === 'per_invoice') {
+    rateInput.required = true;
+  }
   document.getElementById('discount').addEventListener('input', recalc);
   recalc();
 })();

@@ -33,7 +33,8 @@ final class Payment
         $params = [];
         if ($kind === PaymentService::TYPE_SALE) {
             $sql = "SELECT s.id AS doc_id, s.invoice_no AS doc_no, s.sale_date AS doc_date, s.due_date,
-                           s.total_amount, s.paid_amount, s.payment_status, s.delivery_status,
+                           (s.total_amount - s.return_amount) AS total_amount, s.return_amount,
+                           s.paid_amount, s.payment_status, s.delivery_status,
                            b.name AS party_name, b.type AS party_type, b.phone AS party_phone
                     FROM sales s
                     JOIN buyers b ON b.id = s.buyer_id
@@ -42,7 +43,8 @@ final class Payment
             $statusCol = 's.payment_status';
         } else {
             $sql = "SELECT p.id AS doc_id, p.purchase_no AS doc_no, p.purchase_date AS doc_date, p.due_date,
-                           p.total_amount, p.paid_amount, p.payment_status, p.receipt_status,
+                           (p.total_amount - p.return_amount) AS total_amount, p.return_amount,
+                           p.paid_amount, p.payment_status, p.receipt_status,
                            s.name AS party_name, 'supplier' AS party_type, s.phone AS party_phone
                     FROM purchases p
                     JOIN suppliers s ON s.id = p.supplier_id

@@ -54,6 +54,7 @@ $remaining = max(0.0, (float) $sale['total_amount'] - (float) $sale['paid_amount
           <th class="text-right">Qty</th>
           <th>Satuan</th>
           <th class="text-right">Harga Satuan</th>
+          <th class="text-right">Diskon</th>
           <th class="text-right">Subtotal</th>
         </tr>
       </thead>
@@ -66,6 +67,7 @@ $remaining = max(0.0, (float) $sale['total_amount'] - (float) $sale['paid_amount
             <td class="text-right tabular-nums"><?= num_id($it['qty']) ?></td>
             <td><?= e($it['unit_symbol'] ?? '') ?></td>
             <td class="text-right tabular-nums"><?= rupiah($it['unit_price']) ?></td>
+            <td class="text-right tabular-nums"><?= (float) ($it['discount'] ?? 0) > 0 ? rupiah($it['discount']) : '-' ?></td>
             <td class="text-right tabular-nums"><?= rupiah($it['subtotal']) ?></td>
           </tr>
         <?php endforeach; ?>
@@ -75,7 +77,8 @@ $remaining = max(0.0, (float) $sale['total_amount'] - (float) $sale['paid_amount
 
   <section class="flex flex-col gap-gutter-xs sm:items-end">
     <div class="flex items-center justify-between gap-gutter-lg w-full sm:w-80 font-body text-body-md text-light-on-surface-variant"><span>Subtotal</span><span class="tabular-nums"><?= rupiah($sale['subtotal']) ?></span></div>
-    <div class="flex items-center justify-between gap-gutter-lg w-full sm:w-80 font-body text-body-md text-light-on-surface-variant"><span>Diskon</span><span class="tabular-nums"><?= rupiah($sale['discount']) ?></span></div>
+    <div class="flex items-center justify-between gap-gutter-lg w-full sm:w-80 font-body text-body-md text-light-on-surface-variant"><span>Diskon Item</span><span class="tabular-nums"><?= rupiah($sale['item_discount'] ?? 0) ?></span></div>
+    <div class="flex items-center justify-between gap-gutter-lg w-full sm:w-80 font-body text-body-md text-light-on-surface-variant"><span>Diskon Invoice</span><span class="tabular-nums"><?= rupiah($sale['discount']) ?></span></div>
     <div class="flex items-center justify-between gap-gutter-lg w-full sm:w-80 font-title text-title-lg text-light-on-surface border-t border-light-on-surface pt-gutter-xs"><span>Total Tagihan</span><span class="tabular-nums"><?= rupiah($sale['total_amount']) ?></span></div>
     <div class="flex items-center justify-between gap-gutter-lg w-full sm:w-80 font-body text-body-md text-light-secondary"><span>Sudah Dibayar (DP / Cicilan)</span><span class="tabular-nums"><?= rupiah($sale['paid_amount']) ?></span></div>
     <div class="flex items-center justify-between gap-gutter-lg w-full sm:w-80 font-title text-title-md <?= $remaining > 0 ? 'text-light-error' : 'text-light-secondary' ?> border-t border-light-outline-variant pt-gutter-xs"><span>Sisa Tagihan</span><span class="tabular-nums"><?= rupiah($remaining) ?></span></div>

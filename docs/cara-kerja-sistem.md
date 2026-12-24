@@ -75,12 +75,15 @@ Terpusat di `PaymentService` (batch 3–4), berlaku untuk `purchases` dan `sales
 
 ```
 paid_amount   = SUM(payments.amount WHERE reference = faktur)
-remaining     = total_amount − paid_amount
+net_total     = total_amount − return_amount      (return_amount = retur posted)
+remaining     = max(0, net_total − paid_amount)
 payment_status:
     paid_amount = 0                          → unpaid   (Belum Lunas)
-    0 < paid_amount < total_amount           → partial  (Sebagian / DP / Cicilan)
-    paid_amount ≥ total_amount               → paid     (LUNAS)
+    0 < paid_amount < net_total              → partial  (Sebagian / DP / Cicilan)
+    paid_amount ≥ net_total                  → paid     (LUNAS)
 ```
+
+`PaymentService::recalculate()` menulis ulang `paid_amount` & `payment_status` setiap ada pembayaran, retur diposting/di-void, atau dokumen diedit. `paid_amount` tidak pernah melebihi `net_total`; kelebihan bayar akibat retur menjadi saldo kredit (tidak otomatis menjadi kas) kecuali user memilih penyelesaian `cash_refund` / `buyer_credit` pada nota retur.
 
 - **Hutang Usaha** = `purchases` dengan `payment_status ≠ paid`; **Piutang Usaha** = `sales` dengan `payment_status ≠ paid`.
 - Pembayaran tidak boleh melebihi sisa tagihan (validasi di service).
@@ -125,10 +128,12 @@ Menu *Laporan* (`reports`) memiliki 6 tab dengan **filter periode global** (Bula
 | **Piutang** | buyer | `sales` (`payment_status <> 'paid'`) | Buyer, No. Invoice, Tanggal Invoice, Jatuh Tempo, Total Tagihan, Sisa Piutang, Status + TOTAL |
 | **Kas** | — (periode) | `cash_transactions` | Saldo Awal Periode (saldo sebelum tanggal awal), tiap transaksi: Tanggal, Keterangan, Kategori, Kas Masuk, Kas Keluar, **Saldo Akhir** berjalan; kartu Saldo Awal / Kas Masuk / Kas Keluar / Saldo Akhir + TOTAL PERIODE |
 | **Stok Barang** | kategori, cari SKU/nama | `products` + `stock_movements` | SKU, Nama, Kategori, Satuan, **Stok Awal** (mutasi sebelum tanggal awal), **Masuk** (GRN/stok awal), **Keluar** (surat jalan), **Koreksi (+)** & **Koreksi (−)** (opname), **Stok Akhir** = awal + masuk − keluar + koreksi; tautan Kartu Stok per barang; kartu ringkasan + TOTAL |
+| **Retur** | arah retur (`purchase`/`sale`) | `purchase_returns` + `sale_returns` | Arah (Ke Supplier / Dari Pembeli), No. Retur, Tanggal, Dokumen sumber (PO/Invoice), Pihak (supplier/buyer), Alasan, Nilai Retur, Status; kartu jumlah retur / total nilai / nilai HPP + TOTAL |
+| **Komisi Sales** | sales person | `sales` + `sales_persons` | Kode, Nama, Jumlah Invoice, Omzet Bruto, Retur, Omzet Netto, Dibayar, Dasar Komisi, Rata² Rate, Komisi + TOTAL; bila filter sales person dipilih muncul **rincian per invoice** (Nilai Netto, Dibayar, Dasar, Rate, Komisi) + ringkasan pengaturan komisi aktif |
 
 - Laporan **tidak** dibatasi jumlah baris (seluruh data pada periode/filter ditampilkan agar cocok untuk dicetak), dilengkapi kop *Laporan … / Periode … / Dicetak: …*, tombol **Cetak** (A4) dan tautan **Semua periode**.
 - **Ekspor CSV** (`reports.export`) mengikuti tab & filter aktif → berkas `laporan-<tab>-<periode>.csv` (mis. `laporan-sales-2026-12.csv`, `laporan-stock-semua.csv`), dipisah titik-koma (`;`), BOM UTF-8 agar rapi di Excel, nilai berisi `;`/kutip di-escape, dan sel teks berawalan `= + - @` dinetralkan (anti formula injection).
-- **Hak akses laporan:** `admin`/`owner` (semua tab via `reports.view`), `gudang` (hanya tab *Stok Barang* via `reports.stock`), `sales` (hanya tab *Penjualan* & *Piutang* via `reports.sales`). Tab yang tidak diizinkan → 403; menu & tab menyesuaikan role.
+- **Hak akses laporan:** `admin`/`owner` (semua tab via `reports.view`), `gudang` (tab *Stok Barang* via `reports.stock` + *Retur* via `reports.returns`), `sales` (tab *Penjualan*, *Piutang*, *Retur* via `reports.sales` + *Komisi Sales* via `commissions.view`). Tab yang tidak diizinkan → 403; menu & tab menyesuaikan role.
 - **Validasi filter:** format bulan (`YYYY-MM`), tahun (`YYYY`), tanggal (`YYYY-MM-DD`) tidak valid → diganti default aman; rentang tanggal terbalik ditukar otomatis.
 
 ## 10. Dashboard
@@ -136,11 +141,68 @@ Menu *Laporan* (`reports`) memiliki 6 tab dengan **filter periode global** (Bula
 - **Nilai Persediaan** = Σ(`current_stock` × `buy_price_last`) produk aktif.
 - **PO Menunggu GRN** = jumlah PO berstatus `pending`/`partial` + berapa yang parsial.
 - **Siap Surat Jalan** = jumlah invoice berstatus `pending`/`partial`.
-- **Sisa Piutang & Hutang** = Σ sisa tagihan penjualan + pembelian belum lunas, plus jumlah jatuh tempo ≤ 7 hari.
+- **Sisa Piutang & Hutang** = Σ sisa tagihan netto (`total − retur − dibayar`) penjualan + pembelian belum lunas, plus jumlah jatuh tempo ≤ 7 hari.
+- **Retur Bulan Ini** = jumlah nota retur posted (RTS + RTP) & nilainya pada bulan berjalan, dengan tautan ke laporan retur.
 - **Grafik Mutasi 7 Hari** = total qty `in` vs `out` per hari dari `stock_movements`.
 - **Tabel antrean**: 5 mutasi terakhir, PO yang menunggu GRN, invoice yang menunggu SJ/pelunasan.
 
-## 11. Keamanan Singkat
+## 11. Retur (RTS & RTP)
+
+Dua arah retur memakai pola yang sama: **draft → posted → (opsional) void**, nomor `RTS-YYYYMM-###` / `RTP-YYYYMM-###`, dan **baru mengubah stok/tagihan setelah diposting**.
+
+| Aspek | Retur ke Supplier (RTS) | Retur dari Pembeli (RTP) |
+|---|---|---|
+| Menu | *Retur* → tab **Ke Supplier** (`purchase-returns`) | *Retur* → tab **Dari Pembeli** (`returns`, detail `sale-returns.show`) |
+| Sumber | PO yang sudah diterima (GRN) | Invoice yang sudah dikirim (SJ) |
+| Batas qty | qty diterima − qty sudah diretur (posted) | qty dikirim − qty sudah diretur (posted) |
+| Nilai baris | `qty × harga beli` (diskon header PO proporsional) | `qty × harga jual − porsi diskon item − porsi diskon invoice` |
+| Stok saat posting | **keluar** (`purchase_return`) | **masuk** hanya kondisi `good` (`sale_return`); `damaged` tidak menambah stok |
+| Dampak tagihan | `purchases.return_amount` naik → hutang netto turun | `sales.return_amount` naik → piutang netto turun |
+| Penyelesaian | `supplier_credit` (kredit) atau `cash_refund` (kas **masuk** `retur_pembelian`) | `buyer_credit` (kredit) atau `cash_refund` (kas **keluar** `retur_penjualan`) |
+| Cetak | `print.purchase-return&id=` | `print.sale-return&id=` |
+
+- Validasi: minimal satu baris, qty bulat ≥ 1 dan tidak melebihi sisa, alasan wajib (`damaged`, `wrong_item`, `expired`, `quality`, `over_delivery`, `other` untuk RTP; tanpa `over_delivery` untuk RTS), retur tidak boleh membuat `return_amount > total_amount`.
+- **Void** hanya untuk nota posted: stok dikembalikan ke posisi semula (mutasi balik), `return_amount` dokumen dihitung ulang dari retur posted lain, pembayaran/status dihitung ulang; draft bisa dihapus.
+- Penyelesaian hanya bisa dilakukan sekali (`settlement ≠ none` ditolak) dan hanya untuk nota posted.
+- Tombol **Buat Retur** tersedia di detail invoice & detail PO, lengkap dengan daftar retur terkait. Laporan **Retur** ada di `reports&tab=returns` (filter arah), CSV `reports.export?tab=returns`, dan dashboard menampilkan kartu *Retur Bulan Ini*.
+
+## 12. Diskon Invoice (per Item & Global)
+
+Invoice mendukung **dua tingkat diskon** yang bisa dipakai bersamaan:
+
+1. **Diskon per item** — kolom `Diskon Item (Rp)` di setiap baris form invoice (`sale_items.discount`). Baris lain boleh 0, jadi sebagian barang saja bisa didiskon.
+2. **Diskon invoice/global** — satu nilai `Rp` untuk seluruh invoice (`sales.discount`, input form bernama `invoice_discount` agar tidak bentrok dengan array `discount[]`).
+
+```
+subtotal        = Σ (qty × harga satuan)
+item_discount   = Σ diskon baris            (maksimal qty × harga baris)
+discount        = diskon invoice/global     (maksimal subtotal − item_discount)
+total_amount    = subtotal − item_discount − discount
+```
+
+- `Sale::calculateTotals()` adalah satu-satunya tempat rumus ini; dipakai saat create, update, dan uji.
+- Validasi: diskon baris tidak boleh melebihi subtotal baris; diskon global dibatasi sisa setelah diskon item (tidak pernah membuat total negatif).
+- Diskon tersimpan per baris (`sale_items.discount`) sehingga **retur** bisa menghitung porsi diskon proporsional per item; totalnya diringkas di `sales.item_discount` & `sales.discount`.
+- Tampil di form invoice (ringkasan Subtotal / Diskon Item / Diskon Invoice / Total), detail invoice, cetak invoice, laporan penjualan/piutang (nilai netto setelah retur), dan CSV.
+
+## 13. Sales Person & Komisi (4 Mode)
+
+- Master **Sales Person** (`sales-persons`): kode (`SP-001`), nama, telepon/email, `default_rate` (%), status aktif, opsional terhubung ke akun user. Buyer bisa punya sales person default (`buyers.sales_person_id`); invoice memakai sales person dari buyer bila form tidak memilih.
+- **Waterfall rate** saat invoice dibuat: rate khusus invoice (bila diizinkan) → `sales_persons.default_rate` → `commission_rate_default` di Pengaturan. Semua snapshot disimpan di invoice (`commission_mode`, `commission_rate`, `commission_base`, `commission_source`) sehingga perubahan setting **tidak** mengubah invoice lama.
+- **Empat mode** (dipilih di *Pengaturan → Komisi Sales*):
+
+| Mode | Dasar komisi | Kapan diakui |
+|---|---|---|
+| `cash` | yang sudah dibayar buyer (maksimum netto) | setiap pembayaran (DP langsung dihitung) |
+| `accrual` | netto invoice | saat invoice terbit |
+| `on_paid` | netto invoice | hanya setelah invoice lunas |
+| `per_invoice` | yang sudah dibayar buyer | setiap pembayaran, memakai **rate wajib per invoice** |
+
+- `netto = total_amount − return_amount`; `commission_base` (`net`/`gross`) menentukan apakah nilai dasar memakai netto setelah diskon & retur atau bruto. Komisi dibulatkan sesuai `commission_round_to` (0/1/100/500/1000).
+- **Pengaturan komisi** (7 key): `commission_enabled`, `commission_mode`, `commission_rate_default`, `commission_base`, `commission_round_to`, `commission_allow_invoice_override`, `commission_min_payout` — bisa diubah tanpa mengubah kode.
+- `CommissionService` menyediakan `recap()` (rekap per sales), `detail()` (rincian invoice), `earnedForSale()`, `baseForSale()`, `netTotal()`. Laporan **Komisi Sales** (`reports&tab=commissions`, CSV `reports.export?tab=commissions`) memakai service yang sama dengan blok komisi di detail invoice.
+
+## 14. Keamanan Singkat
 
 - Password bcrypt; tidak pernah disimpan/ ditampilkan plaintext.
 - Semua form POST memakai token CSRF; request tanpa token valid ditolak.

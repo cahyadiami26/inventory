@@ -100,7 +100,7 @@ final class Report
         }
         $where = $conds !== [] ? 'WHERE ' . implode(' AND ', $conds) : '';
         $rows = Database::fetchAll(
-            "SELECT p.id, p.purchase_no, p.purchase_date, p.due_date, p.total_amount, p.paid_amount,
+            "SELECT p.id, p.purchase_no, p.purchase_date, p.due_date, p.total_amount, p.return_amount, p.paid_amount,
                     p.payment_status, p.receipt_status,
                     s.name AS supplier_name, s.code AS supplier_code
              FROM purchases p
@@ -136,7 +136,7 @@ final class Report
         }
         $where = $conds !== [] ? 'WHERE ' . implode(' AND ', $conds) : '';
         $rows = Database::fetchAll(
-            "SELECT s.id, s.invoice_no, s.sale_date, s.due_date, s.total_amount, s.paid_amount,
+            "SELECT s.id, s.invoice_no, s.sale_date, s.due_date, s.total_amount, s.return_amount, s.paid_amount,
                     s.payment_status, s.delivery_status,
                     b.name AS buyer_name, b.code AS buyer_code, b.type AS buyer_type
              FROM sales s
@@ -172,7 +172,7 @@ final class Report
         }
         $where = 'WHERE ' . implode(' AND ', $conds);
         $rows = Database::fetchAll(
-            "SELECT p.id, p.purchase_no, p.purchase_date, p.due_date, p.total_amount, p.paid_amount,
+            "SELECT p.id, p.purchase_no, p.purchase_date, p.due_date, p.total_amount, p.return_amount, p.paid_amount,
                     p.payment_status, s.name AS supplier_name, s.code AS supplier_code, s.phone AS supplier_phone
              FROM purchases p
              JOIN suppliers s ON s.id = p.supplier_id
@@ -207,7 +207,7 @@ final class Report
         }
         $where = 'WHERE ' . implode(' AND ', $conds);
         $rows = Database::fetchAll(
-            "SELECT s.id, s.invoice_no, s.sale_date, s.due_date, s.total_amount, s.paid_amount,
+            "SELECT s.id, s.invoice_no, s.sale_date, s.due_date, s.total_amount, s.return_amount, s.paid_amount,
                     s.payment_status, b.name AS buyer_name, b.code AS buyer_code, b.type AS buyer_type, b.phone AS buyer_phone
              FROM sales s
              JOIN buyers b ON b.id = s.buyer_id
@@ -355,21 +355,108 @@ final class Report
      * @param array<int,array> $rows
      * @return array{count:int,total:float,paid:float,remaining:float}
      */
+    /**
+     * Laporan Retur: gabungan retur ke supplier (RTS) dan retur dari pembeli (RTP).
+     *
+     * @param string $direction '' (semua) | 'purchase' | 'sale'
+     * @return array{rows:array<int,array>,totals:array{count:int,total:float,stock:float}}
+     */
+    public static function returns(?string $dateFrom, ?string $dateTo, string $direction): array
+    {
+        $rows = [];
+        if ($direction === '' || $direction === 'purchase') {
+            $conds = [];
+            $params = [];
+            if ($dateFrom !== null && $dateFrom !== '') {
+                $conds[] = 'r.return_date >= ?';
+                $params[] = $dateFrom;
+            }
+            if ($dateTo !== null && $dateTo !== '') {
+                $conds[] = 'r.return_date <= ?';
+                $params[] = $dateTo;
+            }
+            $conds[] = "r.status <> 'void'";
+            $where = 'WHERE ' . implode(' AND ', $conds);
+            foreach (Database::fetchAll(
+                "SELECT r.id, r.return_no, r.return_date, r.reason, r.total_amount, r.status, r.settlement,
+                        p.purchase_no AS doc_no, s.name AS party_name
+                 FROM purchase_returns r
+                 JOIN purchases p ON p.id = r.purchase_id
+                 JOIN suppliers s ON s.id = p.supplier_id
+                 $where
+                 ORDER BY r.return_date ASC, r.id ASC",
+                $params
+            ) as $row) {
+                $row['direction'] = 'purchase';
+                $row['stock_amount'] = $row['total_amount'];
+                $rows[] = $row;
+            }
+        }
+        if ($direction === '' || $direction === 'sale') {
+            $conds = [];
+            $params = [];
+            if ($dateFrom !== null && $dateFrom !== '') {
+                $conds[] = 'r.return_date >= ?';
+                $params[] = $dateFrom;
+            }
+            if ($dateTo !== null && $dateTo !== '') {
+                $conds[] = 'r.return_date <= ?';
+                $params[] = $dateTo;
+            }
+            $conds[] = "r.status <> 'void'";
+            $where = 'WHERE ' . implode(' AND ', $conds);
+            foreach (Database::fetchAll(
+                "SELECT r.id, r.return_no, r.return_date, r.reason, r.total_amount, r.stock_amount, r.status, r.settlement,
+                        s.invoice_no AS doc_no, b.name AS party_name
+                 FROM sale_returns r
+                 JOIN sales s ON s.id = r.sale_id
+                 JOIN buyers b ON b.id = s.buyer_id
+                 $where
+                 ORDER BY r.return_date ASC, r.id ASC",
+                $params
+            ) as $row) {
+                $row['direction'] = 'sale';
+                $rows[] = $row;
+            }
+        }
+        usort($rows, static fn (array $a, array $b): int => [$a['return_date'], $a['id']] <=> [$b['return_date'], $b['id']]);
+        $total = 0.0;
+        $stock = 0.0;
+        foreach ($rows as &$row) {
+            $total += (float) $row['total_amount'];
+            $stock += (float) ($row['stock_amount'] ?? 0);
+            $row['direction_label'] = $row['direction'] === 'purchase' ? 'Ke Supplier' : 'Dari Pembeli';
+        }
+        unset($row);
+        return ['rows' => $rows, 'totals' => ['count' => count($rows), 'total' => $total, 'stock' => $stock]];
+    }
+
+    /** Rekap komisi (delegasi ke CommissionService agar laporan & CSV memakai angka yang sama). */
+    public static function commissions(?string $dateFrom, ?string $dateTo, int $salesPersonId): array
+    {
+        return \App\Services\CommissionService::recap($dateFrom, $dateTo, $salesPersonId);
+    }
+
     private static function totalsFromRows(array &$rows): array
     {
         $total = 0.0;
         $paid = 0.0;
         $remaining = 0.0;
+        $returns = 0.0;
         foreach ($rows as &$r) {
-            $rowTotal = (float) $r['total_amount'];
+            $gross = (float) $r['total_amount'];
+            $returnAmount = (float) ($r['return_amount'] ?? 0);
+            $rowTotal = max(0.0, $gross - $returnAmount);
             $rowPaid = (float) $r['paid_amount'];
             $rowRemaining = max(0.0, $rowTotal - $rowPaid);
+            $r['net_amount'] = $rowTotal;
             $r['remaining'] = $rowRemaining;
             $total += $rowTotal;
+            $returns += $returnAmount;
             $paid += $rowPaid;
             $remaining += $rowRemaining;
         }
         unset($r);
-        return ['count' => count($rows), 'total' => $total, 'paid' => $paid, 'remaining' => $remaining];
+        return ['count' => count($rows), 'total' => $total, 'paid' => $paid, 'remaining' => $remaining, 'returns' => $returns];
     }
 }

@@ -87,6 +87,16 @@ $filterQuery = array_filter(['q' => $search, 'type' => $type], static fn ($v) =>
       <?= form_error($errors, 'credit_limit') ?>
     </div>
     <div>
+      <label class="label-base" for="sales_person_id">Sales Penanggung Jawab</label>
+      <select class="select-base" id="sales_person_id" name="sales_person_id">
+        <option value="">— Tanpa sales —</option>
+        <?php foreach (($salesPersons ?? []) as $sp): ?>
+          <option value="<?= (int) $sp['id'] ?>"<?= selected($sp['id'], $val('sales_person_id')) ?>><?= e($sp['name']) ?> (<?= e($sp['code']) ?>)</option>
+        <?php endforeach; ?>
+      </select>
+      <?= form_error($errors, 'sales_person_id') ?>
+    </div>
+    <div>
       <label class="label-base" for="is_active">Status</label>
       <select class="select-base" id="is_active" name="is_active">
         <option value="1"<?= selected(1, $activeVal()) ?>>Aktif</option>
@@ -142,12 +152,13 @@ $filterQuery = array_filter(['q' => $search, 'type' => $type], static fn ($v) =>
           <th class="text-right">Limit Kredit</th>
           <th class="text-right">Piutang</th>
           <th>Status</th>
+          <th>Sales</th>
           <th class="text-right">Aksi</th>
         </tr>
       </thead>
       <tbody>
         <?php if ($buyers === []): ?>
-          <tr><td colspan="8" class="text-center text-light-on-surface-variant py-8"><?= $filterQuery !== [] ? 'Tidak ada buyer yang cocok.' : 'Belum ada buyer.' ?></td></tr>
+          <tr><td colspan="9" class="text-center text-light-on-surface-variant py-8"><?= $filterQuery !== [] ? 'Tidak ada buyer yang cocok.' : 'Belum ada buyer.' ?></td></tr>
         <?php endif; ?>
         <?php foreach ($buyers as $b): ?>
           <tr class="<?= (int) $b['id'] === $highlight ? 'bg-light-secondary-container/40' : '' ?><?= (int) $b['is_active'] === 0 ? ' opacity-60' : '' ?>">
@@ -158,6 +169,7 @@ $filterQuery = array_filter(['q' => $search, 'type' => $type], static fn ($v) =>
             <td class="text-right tabular-nums"><?= rupiah($b['credit_limit']) ?></td>
             <td class="text-right tabular-nums <?= (float) $b['receivable'] > 0 ? 'text-light-error font-label' : '' ?>"><?= rupiah($b['receivable']) ?></td>
             <td><?= (int) $b['is_active'] === 1 ? status_badge('Aktif', 'success') : status_badge('Nonaktif', 'neutral') ?></td>
+            <td class="font-body text-body-sm"><?= e($b['sales_person_name'] ?? '—') ?></td>
             <td class="text-right whitespace-nowrap">
               <a href="<?= url('buyers', ['edit' => (int) $b['id']]) ?>" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-primary hover:bg-light-surface-container-low transition-colors duration-state-change" title="Ubah" aria-label="Ubah <?= e($b['name']) ?>">
                 <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>

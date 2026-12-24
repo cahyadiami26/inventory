@@ -116,6 +116,8 @@ $hasFilter = $filterQuery !== [];
           <option value="delivery_order"<?= selected('delivery_order', $filters['reference_type']) ?>>Surat Jalan</option>
           <option value="adjustment"<?= selected('adjustment', $filters['reference_type']) ?>>Stock Opname</option>
           <option value="opening"<?= selected('opening', $filters['reference_type']) ?>>Stok Awal</option>
+          <option value="purchase_return"<?= selected('purchase_return', $filters['reference_type']) ?>>Retur ke Supplier</option>
+          <option value="sale_return"<?= selected('sale_return', $filters['reference_type']) ?>>Retur dari Pembeli</option>
         </select>
       </div>
       <div class="grid grid-cols-2 gap-gutter-xs">

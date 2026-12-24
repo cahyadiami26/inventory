@@ -43,10 +43,11 @@ final class Buyer
         $total = (int) Database::fetchValue("SELECT COUNT(*) FROM buyers b $where", $params, 0);
         $offset = max(0, ($page - 1) * $perPage);
         $rows = Database::fetchAll(
-            "SELECT b.*,
-                    (SELECT COALESCE(SUM(s.total_amount - s.paid_amount), 0) FROM sales s WHERE s.buyer_id = b.id AND s.payment_status <> 'paid') AS receivable,
+            "SELECT b.*, sp.name AS sales_person_name,
+                    (SELECT COALESCE(SUM((s.total_amount - s.return_amount) - s.paid_amount), 0) FROM sales s WHERE s.buyer_id = b.id AND s.payment_status <> 'paid') AS receivable,
                     (SELECT COUNT(*) FROM sales s WHERE s.buyer_id = b.id) AS sale_count
              FROM buyers b
+             LEFT JOIN sales_persons sp ON sp.id = b.sales_person_id
              $where
              ORDER BY b.name
              LIMIT $perPage OFFSET $offset",
@@ -64,6 +65,7 @@ final class Buyer
             'phone'        => $data['phone'] ?: null,
             'address'      => $data['address'] ?: null,
             'credit_limit' => $data['credit_limit'] ?? 0,
+            'sales_person_id' => (int) ($data['sales_person_id'] ?? 0) > 0 ? (int) $data['sales_person_id'] : null,
             'is_active'    => isset($data['is_active']) ? (int) $data['is_active'] : 1,
         ]);
     }
@@ -77,6 +79,7 @@ final class Buyer
             'phone'        => $data['phone'] ?: null,
             'address'      => $data['address'] ?: null,
             'credit_limit' => $data['credit_limit'] ?? 0,
+            'sales_person_id' => (int) ($data['sales_person_id'] ?? 0) > 0 ? (int) $data['sales_person_id'] : null,
             'is_active'    => isset($data['is_active']) ? (int) $data['is_active'] : 1,
         ], 'id = :where_id', ['where_id' => $id]);
     }

@@ -9,6 +9,11 @@
  * @var bool $canManage
  * @var bool $canPay
  * @var bool $canDeliver
+ * @var array $returns
+ * @var bool $canReturn
+ * @var bool $canPostReturn
+ * @var array $commission
+ * @var bool $canSeeCommission
  * @var array $old
  * @var array $errors
  */
@@ -111,6 +116,7 @@ foreach ($items as $it) {
               <th class="text-right">Terkirim</th>
               <th class="text-right">Sisa</th>
               <th class="text-right">Harga Satuan</th>
+              <th class="text-right">Diskon Item</th>
               <th class="text-right">Subtotal</th>
             </tr>
           </thead>
@@ -128,6 +134,7 @@ foreach ($items as $it) {
                 <td class="text-right tabular-nums <?= (int) $it['qty_delivered'] > 0 ? 'text-light-secondary font-label' : 'text-light-on-surface-variant' ?>"><?= num_id($it['qty_delivered']) ?></td>
                 <td class="text-right tabular-nums <?= $rem > 0 ? 'text-warning font-label' : 'text-light-on-surface-variant' ?>"><?= num_id($rem) ?></td>
                 <td class="text-right tabular-nums"><?= rupiah($it['unit_price']) ?></td>
+                <td class="text-right tabular-nums <?= (float) ($it['discount'] ?? 0) > 0 ? 'text-light-error' : 'text-light-on-surface-variant' ?>"><?= (float) ($it['discount'] ?? 0) > 0 ? '− ' . rupiah($it['discount']) : '—' ?></td>
                 <td class="text-right tabular-nums"><?= rupiah($it['subtotal']) ?></td>
               </tr>
             <?php endforeach; ?>
@@ -136,8 +143,13 @@ foreach ($items as $it) {
       </div>
       <div class="p-gutter-lg border-t border-light-outline-variant flex flex-col gap-gutter-xs sm:items-end">
         <div class="flex items-center justify-between gap-gutter-lg w-full sm:w-72 font-body text-body-md text-light-on-surface-variant"><span>Subtotal</span><span class="tabular-nums"><?= rupiah($sale['subtotal']) ?></span></div>
-        <div class="flex items-center justify-between gap-gutter-lg w-full sm:w-72 font-body text-body-md text-light-on-surface-variant"><span>Diskon</span><span class="tabular-nums"><?= rupiah($sale['discount']) ?></span></div>
+        <div class="flex items-center justify-between gap-gutter-lg w-full sm:w-72 font-body text-body-md text-light-on-surface-variant"><span>Diskon Item</span><span class="tabular-nums">− <?= rupiah($sale['item_discount'] ?? 0) ?></span></div>
+        <div class="flex items-center justify-between gap-gutter-lg w-full sm:w-72 font-body text-body-md text-light-on-surface-variant"><span>Diskon Invoice</span><span class="tabular-nums">− <?= rupiah($sale['discount']) ?></span></div>
         <div class="flex items-center justify-between gap-gutter-lg w-full sm:w-72 font-title text-title-lg text-light-on-surface border-t border-light-outline-variant pt-gutter-xs"><span>Total Invoice</span><span class="tabular-nums"><?= rupiah($sale['total_amount']) ?></span></div>
+        <?php if ((float) ($sale['return_amount'] ?? 0) > 0): ?>
+          <div class="flex items-center justify-between gap-gutter-lg w-full sm:w-72 font-body text-body-md text-light-error"><span>Retur (posted)</span><span class="tabular-nums">− <?= rupiah($sale['return_amount']) ?></span></div>
+          <div class="flex items-center justify-between gap-gutter-lg w-full sm:w-72 font-body text-body-md text-light-on-surface"><span>Netto setelah retur</span><span class="tabular-nums"><?= rupiah(max(0, (float) $sale['total_amount'] - (float) $sale['return_amount'])) ?></span></div>
+        <?php endif; ?>
       </div>
     </section>
 
@@ -171,6 +183,55 @@ foreach ($items as $it) {
                   <td class="text-right tabular-nums"><?= num_id($d['total_qty']) ?></td>
                   <td class="text-right">
                     <a href="<?= url('deliveries.show', ['id' => (int) $d['id']]) ?>" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-primary hover:bg-light-surface-container-low transition-colors duration-state-change" title="Lihat surat jalan" aria-label="Lihat surat jalan <?= e($d['do_no']) ?>">
+                      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+                    </a>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      <?php endif; ?>
+    </section>
+
+    <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg flex flex-col" id="retur">
+      <div class="p-gutter-lg border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
+        <div>
+          <h2 class="font-title text-title-lg text-light-on-surface">Retur dari Pembeli (RTP)</h2>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Barang kembali masuk stok (kondisi baik) dan nilai retur mengurangi piutang invoice ini.</p>
+        </div>
+        <?php if ($canReturn): ?>
+          <a href="<?= url('sale-returns.create', ['sale_id' => (int) $sale['id']]) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-secondary text-light-on-secondary hover:opacity-90 transition-opacity duration-state-change no-print">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">assignment_return</span>
+            <span class="font-label text-label-md">Buat Retur</span>
+          </a>
+        <?php endif; ?>
+      </div>
+      <?php if ($returns === []): ?>
+        <p class="p-gutter-lg font-body text-body-md text-light-on-surface-variant">Belum ada retur untuk invoice ini.</p>
+      <?php else: ?>
+        <div class="overflow-x-auto">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>No. Retur</th>
+                <th>Tanggal</th>
+                <th>Alasan</th>
+                <th class="text-right">Nilai</th>
+                <th>Status</th>
+                <th class="text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php foreach ($returns as $r): ?>
+                <tr>
+                  <td class="font-mono text-mono-md"><a href="<?= url('sale-returns.show', ['id' => (int) $r['id']]) ?>" class="text-light-primary hover:underline"><?= e($r['return_no']) ?></a></td>
+                  <td><?= date_id($r['return_date']) ?></td>
+                  <td class="max-w-[220px] truncate" title="<?= e($r['reason'] ?? '') ?>"><?= e($r['reason'] ?: '—') ?></td>
+                  <td class="text-right tabular-nums"><?= rupiah($r['total_amount']) ?></td>
+                  <td><?= status_badge(\App\Models\SaleReturn::statusLabel($r['status']), \App\Models\SaleReturn::statusTone($r['status'])) ?></td>
+                  <td class="text-right">
+                    <a href="<?= url('sale-returns.show', ['id' => (int) $r['id']]) ?>" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-primary hover:bg-light-surface-container-low transition-colors duration-state-change" title="Lihat retur" aria-label="Lihat retur <?= e($r['return_no']) ?>">
                       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
                     </a>
                   </td>
@@ -240,6 +301,30 @@ foreach ($items as $it) {
         </button>
       </form>
     </section>
+    <?php endif; ?>
+
+    <?php if (($commission['enabled'] ?? false) && ($canSeeCommission ?? false)): ?>
+      <?php
+      $netto = \App\Services\CommissionService::netTotal($sale);
+      $rate = $sale['commission_rate'] !== null ? (float) $sale['commission_rate'] : (float) ($sale['sales_person_rate'] ?? $commission['rate_default'] ?? 0);
+      $earned = \App\Services\CommissionService::earnedForSale($sale, (float) ($commission['round_to'] ?? 0));
+      ?>
+      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-sm">
+        <h2 class="font-title text-title-lg text-light-on-surface">Komisi Sales</h2>
+        <?php if (empty($sale['sales_person_id'])): ?>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Invoice ini tidak memiliki sales person.</p>
+        <?php else: ?>
+          <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Sales</span><span class="text-light-on-surface"><?= e($sale['sales_person_name'] ?? '-') ?> (<?= e($sale['sales_person_code'] ?? '-') ?>)</span></div>
+          <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Mode</span><span class="text-light-on-surface"><?= e(\App\Services\CommissionService::modeLabel($sale['commission_mode'] ?? $commission['mode'])) ?></span></div>
+          <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Rate</span><span class="text-light-on-surface tabular-nums"><?= num_id($rate, 2) ?>%<?= $sale['commission_source'] === 'invoice' ? ' (khusus)' : '' ?></span></div>
+          <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Dasar (<?= e(\App\Services\CommissionService::baseLabel($sale['commission_base'] ?? ($commission['base'] ?? 'net'))) ?>)</span><span class="tabular-nums"><?= rupiah(\App\Services\CommissionService::baseForSale($sale)) ?></span></div>
+          <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Netto diterima</span><span class="tabular-nums"><?= rupiah($netto) ?></span></div>
+          <div class="flex items-center justify-between font-title text-title-md pt-gutter-sm border-t border-light-outline-variant text-light-secondary"><span>Komisi</span><span class="tabular-nums"><?= rupiah($earned) ?></span></div>
+          <?php if (($sale['commission_mode'] ?? '') === 'on_paid' && $sale['payment_status'] !== 'paid'): ?>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Mode <em>Saat lunas</em>: komisi baru diakui setelah invoice lunas.</p>
+          <?php endif; ?>
+        <?php endif; ?>
+      </section>
     <?php endif; ?>
 
     <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-sm">

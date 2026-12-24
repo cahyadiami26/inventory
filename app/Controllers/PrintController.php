@@ -10,7 +10,9 @@ use App\Core\View;
 use App\Models\DeliveryOrder;
 use App\Models\GoodsReceipt;
 use App\Models\Payment;
+use App\Models\PurchaseReturn;
 use App\Models\Sale;
+use App\Models\SaleReturn;
 use App\Services\PaymentService;
 
 /**
@@ -59,6 +61,44 @@ final class PrintController extends Controller
             'receipt' => $receipt,
             'items' => GoodsReceipt::items($id),
             'backRoute' => 'receipts.show',
+            'backId' => $id,
+        ], 'layouts/print');
+    }
+
+    /** Cetak Nota Retur dari Pembeli (RTP). */
+    public function saleReturn(Request $request): void
+    {
+        $id = $request->int('id');
+        $return = SaleReturn::find($id);
+        if ($return === null) {
+            $this->flash('error', 'Nota retur tidak ditemukan.');
+            $this->redirectRoute('returns');
+        }
+
+        View::render('print/sale-return', [
+            'title' => 'Cetak Retur ' . $return['return_no'],
+            'return' => $return,
+            'items' => SaleReturn::items($id),
+            'backRoute' => 'sale-returns.show',
+            'backId' => $id,
+        ], 'layouts/print');
+    }
+
+    /** Cetak Nota Retur ke Supplier (RTS). */
+    public function purchaseReturn(Request $request): void
+    {
+        $id = $request->int('id');
+        $return = PurchaseReturn::find($id);
+        if ($return === null) {
+            $this->flash('error', 'Nota retur tidak ditemukan.');
+            $this->redirectRoute('purchase-returns');
+        }
+
+        View::render('print/purchase-return', [
+            'title' => 'Cetak Retur ' . $return['return_no'],
+            'return' => $return,
+            'items' => PurchaseReturn::items($id),
+            'backRoute' => 'purchase-returns.show',
             'backId' => $id,
         ], 'layouts/print');
     }

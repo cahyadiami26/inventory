@@ -211,3 +211,77 @@ Status legenda: ✅ selesai · 🚧 sedang berjalan · ⏳ belum mulai
 - Laporan memakai ulang logika yang sudah teruji: stok dari `stock_movements` (sama seperti kartu stok), kas dari `CashTransaction::ledger()` (saldo berjalan identik dengan halaman Arus Kas), status dari `Report::*StatusLabel()` agar tampilan & CSV konsisten.
 - `reports.export` adalah GET dengan permission sama seperti `reports` dan per-tab dicek di controller — role hanya bisa mengekspor tab yang boleh dilihatnya.
 - Tidak ada perubahan skema database pada batch ini.
+
+## Batch 7 — Retur ke Supplier (RTS) & Retur dari Pembeli (RTP) ✅
+
+**Tanggal:** 2026-12-17
+
+### Hasil
+- **Skema & migrasi** (`database/migrations/2026_12_01_diskon_retur_komisi.sql`, sudah ikut di `schema.sql` + installer): tabel `sale_returns`, `sale_return_items`, `purchase_returns`, `purchase_return_items`, `sales_persons`; kolom `return_amount` di `sales`/`purchases`, `sale_items.discount`, `sales.item_discount`, snapshot komisi di `sales`, `buyers.sales_person_id`; enum `stock_movements.reference_type` ditambah `purchase_return`/`sale_return`. Installer mengabaikan error 1022 saat `ADD CONSTRAINT` (MySQL 5.7 melaporkan FK yang sudah ada sebagai *duplicate key in table `#sql-…`*) sehingga instalasi ulang tetap idempoten.
+- **Model:** `SaleReturn` (create/post/void/settle/deleteDraft, `availableItems`, `paginate`, `REASONS`, label status), `PurchaseReturn` (padanan RTS + `reasonLabel`, `forPurchase`). `Sale::returns()` & `PurchaseReturn::forPurchase()` untuk daftar retur di detail dokumen.
+- **Rumus nilai retur:** `qty × harga − porsi diskon item − porsi diskon global`; porsi diskon global dialokasikan proporsional terhadap nilai baris setelah diskon item. Total retur mengurangi `sales.return_amount` / `purchases.return_amount`; `PaymentService::recalculate()` memakai netto `(total − retur)` untuk sisa & status.
+- **Dampak stok & kas:** posting RTS → mutasi `out` (`purchase_return`); posting RTP → mutasi `in` hanya kondisi `good`. Void mengembalikan stok & menghitung ulang `return_amount`. Penyelesaian `cash_refund` mencatat kas masuk `retur_pembelian` (RTS) / kas keluar `retur_penjualan` (RTP); `supplier_credit`/`buyer_credit` hanya kredit tanpa kas.
+- **Controller & route:** `SaleReturnController`, `PurchaseReturnController` (index/create/store/show/post/void/settle/delete). Route: `returns` (index RTP, nama lama dipertahankan agar menu sederhana), `sale-returns.{create,store,show,post,void,settle,delete}`, `purchase-returns{,.create,.store,.show,.post,.void,.settle,.delete}`, `print.sale-return`, `print.purchase-return`.
+- **View:** `partials/tabs-returns.php`, `sale_returns/{index,create,show}`, `purchase_returns/{index,create,show}`, `print/{sale-return,purchase-return}`, tombol **Buat Retur** + tabel retur terkait di `sales/show` & `purchases/show`, menu *Retur* (`assignment_return`) setelah *Arus Kas*.
+- **Laporan Retur (wajib):** tab **Retur** di `reports` (filter arah `purchase`/`sale`, periode global), `Report::returns()` mengembalikan baris RTS+RTP non-void + total nilai & nilai HPP; CSV `reports.export?tab=returns` (`csvReturns`). Dashboard mendapat kartu **Retur Bulan Ini** (jumlah nota + nilai retur posted bulan berjalan).
+- **RBAC:** `gudang` → `returns.view/manage/post`, `reports.returns`; `sales` → `returns.view/manage`, `reports.returns` (tanpa posting); `admin`/`owner` semua.
+
+### Pengujian (PHP 8.3 WASM + MySQL 5.7, database di-reset dari nol)
+- Lint AST **113 file PHP → 0 error**.
+- **RTP end-to-end:** invoice baru `INV-202612-003` (2 × BRS-05 @100.000 diskon item 10.000 + 1 × GLP-01 @50.000, diskon global 5.000) → total 235.000; surat jalan kirim 1 unit BRS-05; RTP `RTP-202612-001` qty 1 kondisi `good` → draft, posting → nilai **93.020,83** (diskon item 5.000 + porsi global 1.979,17), stok BRS-05 79 → 80, `sales.return_amount` 93.020,83, piutang netto 141.979,17; penyelesaian `buyer_credit` diterima tanpa membuat baris kas (hanya menandai settlement).
+- **RTS end-to-end:** dari PO `PO-202612-001` qty 1 → `RTS-202612-001` nilai 62.000; posting → stok BRS-05 80 → 79, `purchases.return_amount` 62.000, sisa hutang netto 0 (dokumen sudah lunas); penyelesaian `cash_refund` → kas masuk 62.000 kategori `retur_pembelian` (`reference_type=purchase_return`). Mutasi `out` `purchase_return` & `in` `sale_return` tampil di Mutasi/Kartu Stok; filter sumber `Retur ke Supplier`/`Retur dari Pembeli` tersedia.
+- **Halaman & cetak:** `returns`, `purchase-returns`, kedua halaman `show`, `print.sale-return`, `print.purchase-return`, detail invoice/PO dengan daftar retur → **HTTP 200** dan memuat nomor retur + nilai yang benar.
+- **Laporan Retur:** tab `returns` (semua) → 2 nota, total **155.020,83** (62.000 + 93.020,83), arah & status berlabel, filter `direction=sale` hanya RTP; CSV `laporan-returns-2026-12.csv` memuat header `No. Retur;Tanggal;Arah;Dokumen Sumber;Pihak;Alasan;Nilai Retur;Status;Penyelesaian` + 2 baris data.
+- **Validasi:** qty melebihi sisa, tanpa baris, alasan kosong/tidak dikenal, dan penyelesaian ganda → ditolak dengan pesan & isian lama kembali; retur pada invoice tanpa surat jalan → diarahkan ke detail invoice dengan pesan "Tidak ada barang yang masih bisa diretur".
+- **Void & hapus:** RTS `RTS-202612-002` (qty 2) diposting lalu di-void dengan alasan "salah input" → status `void`, stok BRS-05 kembali (mutasi balik `in` 2 unit), `purchases.return_amount` tetap 62.000 (hanya retur posted lain), sisa/status dihitung ulang; draft baru dihapus lewat `.delete` → baris hilang dari tabel. Alasan void kosong ditolak.
+- Dashboard tetap **HTTP 200**; kartu retur menampilkan 2 nota senilai 155.021.
+
+### Catatan
+- Nama menu/route index RTP tetap `returns` (bukan `sale-returns`) agar tautan lama tidak berubah; detail tetap `sale-returns.show`.
+- Diskon item ikut dialokasikan per unit retur (bukan hanya diskon global seperti draft awal) — lihat Batch 7b.
+- Setelah retur posted, invoice tetap tidak bisa diedit (aturan lama: hanya invoice tanpa surat jalan); koreksi dilakukan lewat void retur.
+
+## Batch 7b — Diskon Invoice per Item & Global ✅
+
+**Tanggal:** 2026-12-17
+
+### Hasil
+- **Dua mode diskon sekaligus:** `sale_items.discount` (per baris, boleh 0 untuk barang tanpa diskon) + `sales.discount` (global invoice). Input global bernama **`invoice_discount`** karena nama `discount` sudah dipakai array `discount[]` item (kalau sama, PHP menimpa nilai global menjadi array dan diskon global hilang — bug ini ditemukan & diperbaiki saat uji).
+- **Rumus** di `Sale::calculateTotals()` (public static, dipakai create & update): `subtotal = Σ(qty × harga)`, `item_discount = Σ diskon baris`, `discount = min(input, subtotal − item_discount)`, `total = subtotal − item_discount − discount`. Diskon baris divalidasi tidak melebihi `qty × harga`.
+- **Form invoice:** kolom **Diskon Item (Rp)** per baris, ringkasan Subtotal / **Diskon Item** / Diskon Invoice / Total yang dihitung ulang live di JavaScript; input diskon item dibatasi otomatis pada subtotal baris. Nilai tersimpan saat validasi gagal tetap membawa diskon item.
+- **Tampilan:** detail invoice (kolom Diskon Item + baris Diskon Item / Diskon Invoice / Total + Netto setelah retur), cetak invoice (kolom diskon per item + dua baris diskon), laporan penjualan/piutang memakai nilai netto setelah retur.
+- **Dampak retur:** porsi diskon item + global dialokasikan proporsional per unit yang diretur sehingga nilai retur mencerminkan harga bersih yang benar-benar dibayar.
+
+### Pengujian
+- Invoice uji: subtotal **250.000**, diskon item **10.000** (hanya baris BRS-05), diskon global **5.000**, total **235.000** — cocok dengan hitungan tangan dan DB (`sales.subtotal/item_discount/discount/total_amount`).
+- `sale_items.subtotal` baris = qty × harga; diskon tersimpan per baris (10.000 / 0).
+- Validasi: diskon item > subtotal baris ditolak; diskon global > sisa otomatis dibatasi (total tidak negatif).
+- Retur 1 unit baris berdiskon → porsi diskon item 5.000 + porsi global 1.979,17 → nilai retur 93.020,83 (bukan 95.000/100.000).
+- Cetak invoice & detail invoice menampilkan kedua baris diskon dan total yang sama dengan DB.
+- Lint AST 113 file → 0 error.
+
+## Batch 8 — Master Sales Person & Mesin Komisi (4 Mode) ✅
+
+**Tanggal:** 2026-12-17
+
+### Hasil
+- **Master Sales Person** (`sales-persons`): kode unik (`SP-001`), nama, telepon, email, `default_rate` (%), tanggal bergabung, status aktif, catatan, opsional `user_id`. CRUD lewat `SalesPersonController` + `master/sales_persons/index.php` (tabel + form tambah/ubah inline `?edit=`). Seed: SP-001 Budi Santoso 2,00%, SP-002 Siti Rahmawati 1,50%.
+- **Buyer → sales person:** kolom `buyers.sales_person_id` + select di master buyer dan kolom **Sales** di tabel; invoice otomatis memakai sales person buyer bila form tidak memilih.
+- **7 setting komisi** di *Pengaturan → Komisi Sales*: `commission_enabled`, `commission_mode` (`cash`/`accrual`/`on_paid`/`per_invoice`), `commission_rate_default`, `commission_base` (`net`/`gross`), `commission_round_to`, `commission_allow_invoice_override`, `commission_min_payout`. Form punya kartu penjelasan tiap mode dan menyimpan tanpa mengubah data perusahaan (field `company_*` dikirim tersembunyi).
+- **Waterfall & snapshot:** `CommissionService::resolveRate()` memilih rate invoice (bila `allow_override`) → `sales_persons.default_rate` → setting; hasil disimpan sebagai snapshot di `sales` (`commission_mode/rate/base/source`) sehingga invoice lama tidak berubah ketika setting diubah. Mode `per_invoice` mewajibkan rate di form invoice (validasi server + atribut `required` di UI).
+- **Mesin 4 mode** (`CommissionService::earnedForSale/baseForSale/netTotal`): `cash` = dibayar × rate; `accrual` = netto × rate saat terbit; `on_paid` = netto × rate hanya bila lunas; `per_invoice` = dibayar × rate invoice. Dasar `net` memakai `total − return_amount` (setelah diskon item/global & retur), `gross` memakai nilai sebelum diskon; pembulatan mengikuti `commission_round_to`.
+- **Tampilan:** form invoice (Sales Person + Komisi Invoice %), detail invoice (blok **Komisi Sales**: sales, mode, rate, dasar, netto, komisi, catatan mode `on_paid`), daftar invoice (kolom **Sales**).
+- **Laporan Komisi Sales (wajib):** tab `reports&tab=commissions` dengan filter sales person, kartu Invoice Ber-sales / Dasar Komisi / Dibayar / Total Komisi, tabel rekap (Kode, Nama, Invoice, Bruto, Retur, Netto, Dibayar, Dasar, Rata² Rate, Komisi) + TOTAL, rincian per invoice saat sales person dipilih, dan ringkasan setting aktif. CSV `reports.export?tab=commissions` (`csvCommissions`).
+
+### Pengujian (setelah reset DB)
+- **Mode cash (default):** SP-001 — INV-001 netto 2.900.000 dibayar 1.450.000 × 2,00% = **29.000**; INV-003 netto 141.979,17 dibayar 100.000 × rate khusus 3,00% = **3.000** → total **32.000**, `avg_rate` 2,06%; SP-002 — INV-002 belum dibayar → komisi 0. Cocok dengan rekap & rincian di halaman laporan.
+- **Mode accrual (rate default 2,50%):** invoice baru tanpa rate → snapshot `mode=accrual`, `rate=1,50` (default sales person), `source=master`; komisi **1.500** meski belum dibayar (`netto 100.000`, `base 100.000`).
+- **Mode per_invoice:** invoice tanpa rate → ditolak dan kembali ke form dengan pesan validasi; invoice dengan rate 4,00% → snapshot `source=invoice`, `rate=4,00`; sebelum pembayaran komisi **0** (dasar = dibayar).
+- **Mode on_paid:** invoice 100.000 dengan rate 1,50% → komisi 0 saat belum lunas; setelah pembayaran penuh 100.000 → status `paid`, komisi **1.500**.
+- **Batas & filter:** setting dikembalikan ke `cash`/2,00% setelah uji; laporan `sales_person_id=1` menampilkan 2 invoice pada detail; CSV memuat header `Kode Sales;Nama Sales;Jumlah Invoice;Omzet Bruto;Retur;Omzet Netto;Terbayar;Dasar Komisi;Rate Efektif (%);Komisi` + baris SP-001/SP-002.
+- **Halaman:** form invoice (select Sales Person + input komisi + kolom diskon item), detail invoice (blok komisi), master sales person, settings, laporan komisi & CSV → **HTTP 200**; lint AST 113 file → **0 error**.
+- **Konsistensi angka:** `PaymentService`, `Report`, `CommissionService`, dan view memakai netto `total − return_amount` yang sama; dashboard *Sisa Piutang & Hutang* juga diperbaiki memakai netto (sebelumnya mengabaikan retur).
+
+### Catatan
+- Payout komisi ke kas, target/tier sales, dan approval retur **belum** dikerjakan (Batch 9 opsional).
+- `commission_min_payout` tersimpan & tampil di ringkasan laporan, tetapi belum memblokir payout (karena modul payout belum ada).

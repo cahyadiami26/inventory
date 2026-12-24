@@ -57,6 +57,8 @@ Catatan desain:
 | Surat Jalan | `SJ` | `SJ-202612-001` |
 | Pembayaran | `PAY` | `PAY-202612-001` |
 | Penyesuaian Stok | `ADJ` | `ADJ-202612-001` |
+| Retur ke Supplier | `RTS` | `RTS-202612-001` |
+| Retur dari Pembeli | `RTP` | `RTP-202612-001` |
 
 ## 6. Rencana Route (aktif bertahap)
 
@@ -69,6 +71,9 @@ Catatan desain:
 | `sales` (+ `.store/.update/.delete/.show`), `deliveries` (+ `.create/.store/.show`), `payments` (tab piutang) | Penjualan & Surat Jalan | 4 ✅ |
 | `stock-movements` (+ `.card`), `stock-adjustments` (+ `.store/.show`), `cash` (+ `.store/.delete`) | Mutasi & Kartu Stok, Stock Opname, Arus Kas | 5 ✅ |
 | `print.invoice`, `print.grn`, `print.delivery`, `reports`, `reports.export` | Dokumen Cetak A4 & Laporan (+CSV) | 6 ✅ |
+| `returns`, `sale-returns` (+ `.create/.store/.show/.post/.void/.settle/.delete`), `purchase-returns` (+ `.create/.store/.show/.post/.void/.settle/.delete`), `print.sale-return`, `print.purchase-return`, `reports` tab **Retur** | Retur ke Supplier (RTS) & Retur dari Pembeli (RTP) | 7 ✅ |
+| `sales` (diskon per item + diskon invoice), `print.invoice` (kolom diskon per item) | Diskon Invoice: per item **atau** global | 7b ✅ |
+| `sales-persons` (+ `.store/.update/.delete`), `settings` (blok komisi), `reports` tab **Komisi Sales**, `reports.export?tab=commissions` | Master Sales Person & Mesin Komisi (4 mode) | 8 ✅ |
 
 Menu di `config/menu.php` sudah memuat semua item; item dengan `enabled: false` menampilkan halaman placeholder sampai batch-nya diaktifkan.
 

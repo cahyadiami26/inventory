@@ -18,7 +18,10 @@ use App\Models\CashTransaction;
 use App\Models\Report;
 
 $tabDef = $tabs[$tab] ?? ['label' => 'Laporan', 'icon' => 'bar_chart'];
-$hasCustomSelect = in_array($tab, ['purchases', 'payables'], true) ? 'supplier_id' : (in_array($tab, ['sales', 'receivables'], true) ? 'buyer_id' : null);
+$hasCustomSelect = in_array($tab, ['purchases', 'payables'], true) ? 'supplier_id'
+    : (in_array($tab, ['sales', 'receivables'], true) ? 'buyer_id'
+    : (in_array($tab, ['commissions'], true) ? 'sales_person_id'
+    : ($tab === 'returns' ? 'direction' : null)));
 $today = today();
 $yearOptions = [];
 for ($y = (int) date('Y'); $y >= (int) date('Y') - 4; $y--) {
@@ -51,7 +54,7 @@ $backQuery = array_filter(array_merge(['tab' => $tab], $exportQuery), static fn 
 <!-- Tab laporan -->
 <div class="flex flex-wrap items-center gap-gutter-xs p-gutter-xs rounded-full bg-light-surface-container w-fit no-print">
   <?php foreach ($tabs as $key => $def): ?>
-    <?php $q = array_filter(['tab' => $key, 'period' => $filters['period'], 'month' => $filters['month'], 'year' => $filters['year'], 'date_from' => $filters['date_from'], 'date_to' => $filters['date_to']], static fn ($v) => $v !== '' && $v !== null); ?>
+    <?php $q = array_filter(['tab' => $key, 'period' => $filters['period'], 'month' => $filters['month'], 'year' => $filters['year'], 'date_from' => $filters['date_from'], 'date_to' => $filters['date_to'], 'direction' => $filters['direction'], 'sales_person_id' => $filters['sales_person_id'] ?: ''], static fn ($v) => $v !== '' && $v !== null); ?>
     <a href="<?= url('reports', $q) ?>"
        class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full font-label text-label-md transition-colors duration-state-change <?= $tab === $key ? 'bg-light-surface-container-lowest text-light-primary shadow-sm' : 'text-light-on-surface-variant hover:text-light-on-surface' ?>">
       <span class="material-symbols-outlined text-[16px]" aria-hidden="true"><?= e($def['icon']) ?></span>
@@ -115,7 +118,26 @@ $backQuery = array_filter(array_merge(['tab' => $tab], $exportQuery), static fn 
             <?php endforeach; ?>
           </select>
         </div>
-      <?php elseif ($tab === 'stock'): ?>
+      <?php elseif ($hasCustomSelect === 'direction'): ?>
+        <div class="min-w-[200px]">
+          <label class="label-base" for="f-direction">Arah Retur</label>
+          <select class="select-base" id="f-direction" name="direction">
+            <option value="">Semua retur</option>
+            <option value="purchase"<?= selected('purchase', $filters['direction']) ?>>Retur ke Supplier (RTS)</option>
+            <option value="sale"<?= selected('sale', $filters['direction']) ?>>Retur dari Pembeli (RTP)</option>
+          </select>
+        </div>
+      <?php elseif ($hasCustomSelect === 'sales_person_id'): ?>
+        <div class="min-w-[200px]">
+          <label class="label-base" for="f-sp">Sales Person</label>
+          <select class="select-base" id="f-sp" name="sales_person_id">
+            <option value="">Semua sales</option>
+            <?php foreach (($salesPersons ?? []) as $sp): ?>
+              <option value="<?= (int) $sp['id'] ?>"<?= selected($sp['id'], $filters['sales_person_id']) ?>><?= e($sp['name']) ?> (<?= e($sp['code']) ?>)</option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+  <?php elseif ($tab === 'stock'): ?>
         <div class="min-w-[180px]">
           <label class="label-base" for="f-cat">Kategori</label>
           <select class="select-base" id="f-cat" name="category_id">
@@ -385,6 +407,171 @@ $backQuery = array_filter(array_merge(['tab' => $tab], $exportQuery), static fn 
           </tr>
         </tfoot>
       </table>
+    </div>
+      <?php elseif ($tab === 'returns'): ?>
+    <div class="grid grid-cols-2 xl:grid-cols-3 gap-gutter-md">
+      <div class="border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant uppercase tracking-wider">Jumlah Retur</span>
+        <span class="font-title text-title-lg text-light-on-surface tabular-nums"><?= num_id($totals['count']) ?></span>
+      </div>
+      <div class="border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant uppercase tracking-wider">Total Nilai Retur</span>
+        <span class="font-title text-title-lg text-light-on-surface tabular-nums"><?= rupiah($totals['total']) ?></span>
+      </div>
+      <div class="border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant uppercase tracking-wider">Nilai HPP Barang</span>
+        <span class="font-title text-title-lg text-light-on-surface-variant tabular-nums"><?= rupiah($totals['stock']) ?></span>
+      </div>
+    </div>
+    <div class="overflow-x-auto border border-light-outline-variant rounded-md">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Arah</th>
+            <th>No. Retur</th>
+            <th>Tanggal</th>
+            <th>Dokumen</th>
+            <th>Pihak</th>
+            <th>Alasan</th>
+            <th class="text-right">Nilai</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php if ($rows === []): ?><tr><td colspan="8" class="text-center text-light-on-surface-variant py-8">Tidak ada retur pada periode/filter ini.</td></tr><?php endif; ?>
+          <?php foreach ($rows as $r): ?>
+            <tr>
+              <td><?= status_badge($r['direction_label'], $r['direction'] === 'purchase' ? 'warning' : 'primary') ?></td>
+              <td class="font-mono text-mono-sm"><?= e($r['return_no']) ?></td>
+              <td class="whitespace-nowrap"><?= date_id($r['return_date']) ?></td>
+              <td class="font-mono text-mono-sm"><?= e($r['doc_no'] ?? '-') ?></td>
+              <td><?= e($r['party_name'] ?? '-') ?></td>
+              <td class="max-w-[220px] truncate" title="<?= e($r['reason'] ?? '') ?>"><?= e($r['direction'] === 'purchase' ? \App\Models\PurchaseReturn::reasonLabel($r['reason']) : \App\Models\SaleReturn::reasonLabel($r['reason'])) ?></td>
+              <td class="text-right tabular-nums"><?= rupiah($r['total_amount']) ?></td>
+              <td><?= status_badge(\App\Models\SaleReturn::statusLabel($r['status']), \App\Models\SaleReturn::statusTone($r['status'])) ?></td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+        <tfoot>
+          <tr class="border-t-2 border-light-on-surface">
+            <td colspan="6" class="font-label text-label-md">TOTAL (<?= num_id($totals['count']) ?> retur)</td>
+            <td class="text-right tabular-nums font-label"><?= rupiah($totals['total']) ?></td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  <?php elseif ($tab === 'commissions'): ?>
+    <div class="grid grid-cols-2 xl:grid-cols-4 gap-gutter-md">
+      <div class="border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant uppercase tracking-wider">Invoice Ber-sales</span>
+        <span class="font-title text-title-lg text-light-on-surface tabular-nums"><?= num_id($totals['count']) ?></span>
+      </div>
+      <div class="border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant uppercase tracking-wider">Dasar Komisi</span>
+        <span class="font-title text-title-lg text-light-on-surface tabular-nums"><?= rupiah($totals['base']) ?></span>
+      </div>
+      <div class="border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant uppercase tracking-wider">Sudah Dibayar Buyer</span>
+        <span class="font-title text-title-lg text-light-secondary tabular-nums"><?= rupiah($totals['paid']) ?></span>
+      </div>
+      <div class="border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant uppercase tracking-wider">Total Komisi</span>
+        <span class="font-title text-title-lg text-light-secondary tabular-nums"><?= rupiah($totals['commission']) ?></span>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto border border-light-outline-variant rounded-md">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Kode</th>
+            <th>Sales Person</th>
+            <th class="text-right">Invoice</th>
+            <th class="text-right">Bruto</th>
+            <th class="text-right">Retur</th>
+            <th class="text-right">Netto</th>
+            <th class="text-right">Dibayar</th>
+            <th class="text-right">Dasar</th>
+            <th class="text-right">Rata² Rate</th>
+            <th class="text-right">Komisi</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php if ($rows === []): ?><tr><td colspan="10" class="text-center text-light-on-surface-variant py-8">Belum ada invoice dengan sales person pada periode/filter ini.</td></tr><?php endif; ?>
+          <?php foreach ($rows as $r): ?>
+            <tr>
+              <td class="font-mono text-mono-sm"><?= e($r['sales_person_code']) ?></td>
+              <td><?= e($r['sales_person_name'] ?? $r['name'] ?? '-') ?></td>
+              <td class="text-right tabular-nums"><?= num_id($r['count']) ?></td>
+              <td class="text-right tabular-nums"><?= rupiah($r['gross']) ?></td>
+              <td class="text-right tabular-nums <?= $r['returns'] > 0 ? 'text-light-error' : 'text-light-on-surface-variant' ?>"><?= $r['returns'] > 0 ? '− ' . rupiah($r['returns']) : '-' ?></td>
+              <td class="text-right tabular-nums"><?= rupiah($r['net']) ?></td>
+              <td class="text-right tabular-nums text-light-secondary"><?= rupiah($r['paid']) ?></td>
+              <td class="text-right tabular-nums"><?= rupiah($r['base']) ?></td>
+              <td class="text-right tabular-nums"><?= num_id($r['avg_rate'], 2) ?>%</td>
+              <td class="text-right tabular-nums font-label text-light-secondary"><?= rupiah($r['commission']) ?></td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+        <tfoot>
+          <tr class="border-t-2 border-light-on-surface">
+            <td colspan="2" class="font-label text-label-md">TOTAL</td>
+            <td class="text-right tabular-nums font-label"><?= num_id($totals['count']) ?></td>
+            <td class="text-right tabular-nums font-label"><?= rupiah($totals['gross']) ?></td>
+            <td class="text-right tabular-nums font-label"><?= rupiah($totals['returns']) ?></td>
+            <td class="text-right tabular-nums font-label"><?= rupiah($totals['net']) ?></td>
+            <td class="text-right tabular-nums font-label"><?= rupiah($totals['paid']) ?></td>
+            <td class="text-right tabular-nums font-label"><?= rupiah($totals['base']) ?></td>
+            <td></td>
+            <td class="text-right tabular-nums font-label text-light-secondary"><?= rupiah($totals['commission']) ?></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <?php if (!empty($commissionDetail)): ?>
+      <div class="flex flex-col gap-gutter-xs">
+        <h3 class="font-title text-title-md text-light-on-surface">Rincian Invoice per Sales</h3>
+        <div class="overflow-x-auto border border-light-outline-variant rounded-md">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Invoice</th>
+                <th>Tanggal</th>
+                <th>Buyer</th>
+                <th class="text-right">Nilai Netto</th>
+                <th class="text-right">Dibayar</th>
+                <th class="text-right">Dasar</th>
+                <th class="text-right">Rate</th>
+                <th class="text-right">Komisi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php foreach ($commissionDetail as $d): ?>
+                <tr>
+                  <td class="font-mono text-mono-sm"><a href="<?= url('sales.show', ['id' => (int) $d['id']]) ?>" class="text-light-primary hover:underline no-print"><?= e($d['invoice_no']) ?></a><span class="hidden print:inline"><?= e($d['invoice_no']) ?></span></td>
+                  <td class="whitespace-nowrap"><?= date_id($d['sale_date']) ?></td>
+                  <td><?= e($d['buyer_name']) ?></td>
+                  <td class="text-right tabular-nums"><?= rupiah($d['net_amount']) ?></td>
+                  <td class="text-right tabular-nums"><?= rupiah($d['paid_amount']) ?></td>
+                  <td class="text-right tabular-nums"><?= rupiah($d['base_amount']) ?></td>
+                  <td class="text-right tabular-nums"><?= $d['commission_rate'] !== null ? num_id($d['commission_rate'], 2) . '%' : '-' ?></td>
+                  <td class="text-right tabular-nums font-label"><?= rupiah($d['commission_amount']) ?></td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    <?php endif; ?>
+
+    <div class="border border-light-outline-variant rounded-md p-gutter-md flex flex-wrap gap-gutter-lg font-body text-body-sm text-light-on-surface-variant">
+      <span>Mode: <strong class="text-light-on-surface"><?= e(\App\Services\CommissionService::modeLabel($commissionSettings['mode'])) ?></strong></span>
+      <span>Dasar: <strong class="text-light-on-surface"><?= e(\App\Services\CommissionService::baseLabel($commissionSettings['base'])) ?></strong></span>
+      <span>Rate default: <strong class="text-light-on-surface"><?= num_id($commissionSettings['rate_default'], 2) ?>%</strong></span>
+      <span>Pembulatan: <strong class="text-light-on-surface"><?= (float) $commissionSettings['round_to'] > 0 ? rupiah($commissionSettings['round_to']) : 'tanpa' ?></strong></span>
+      <span>Min payout: <strong class="text-light-on-surface"><?= rupiah($commissionSettings['min_payout']) ?></strong></span>
     </div>
   <?php elseif ($tab === 'stock'): ?>
     <div class="grid grid-cols-2 xl:grid-cols-5 gap-gutter-md">

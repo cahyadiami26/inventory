@@ -12,8 +12,12 @@ use App\Core\Response;
 use App\Core\View;
 use App\Models\Buyer;
 use App\Models\Category;
+use App\Models\PurchaseReturn;
 use App\Models\Report;
+use App\Models\SaleReturn;
+use App\Models\SalesPerson;
 use App\Models\Supplier;
+use App\Services\CommissionService;
 use App\Services\ActivityLogger;
 
 /**
@@ -31,6 +35,8 @@ final class ReportController extends Controller
         'receivables' => ['label' => 'Piutang',     'icon' => 'request_quote',        'perm' => ['reports.view', 'reports.sales']],
         'cash'        => ['label' => 'Kas',         'icon' => 'payments',             'perm' => ['reports.view']],
         'stock'       => ['label' => 'Stok Barang', 'icon' => 'warehouse',            'perm' => ['reports.view', 'reports.stock']],
+        'returns'     => ['label' => 'Retur',       'icon' => 'assignment_return',    'perm' => ['reports.view', 'reports.returns', 'reports.sales']],
+        'commissions' => ['label' => 'Komisi Sales', 'icon' => 'badge',               'perm' => ['reports.view', 'commissions.view']],
     ];
 
     public function index(Request $request): void
@@ -62,6 +68,8 @@ final class ReportController extends Controller
             'receivables' => $this->csvReceivables($data['rows']),
             'cash'        => $this->csvCash($data['cash']['rows']),
             'stock'       => $this->csvStock($data['rows']),
+            'returns'     => $this->csvReturns($data['rows']),
+            'commissions' => $this->csvCommissions($data['rows']),
             default       => [[], []],
         };
 
@@ -101,6 +109,8 @@ final class ReportController extends Controller
             'buyer_id'    => $request->int('buyer_id'),
             'category_id' => $request->int('category_id'),
             'q'           => $request->str('q'),
+            'direction'   => $request->str('direction'),
+            'sales_person_id' => $request->int('sales_person_id'),
         ];
         // Saat period=custom, jaga isian asli agar form menampilkan tanggal yang dipilih.
         if ($range['period'] === 'custom') {
@@ -153,6 +163,23 @@ final class ReportController extends Controller
                 $data['totals'] = $result['totals'];
                 $data['categories'] = Category::all();
                 break;
+            case 'returns':
+                $direction = in_array($filters['direction'] ?? '', ['purchase', 'sale'], true) ? $filters['direction'] : '';
+                $result = Report::returns($from, $to, $direction);
+                $data['rows'] = $result['rows'];
+                $data['totals'] = $result['totals'];
+                $data['direction'] = $direction;
+                break;
+            case 'commissions':
+                $result = CommissionService::recap($from, $to, (int) $filters['sales_person_id']);
+                $data['rows'] = $result['rows'];
+                $data['totals'] = $result['totals'];
+                $data['salesPersons'] = SalesPerson::all(true);
+                $data['commissionSettings'] = CommissionService::settings();
+                if ((int) $filters['sales_person_id'] > 0) {
+                    $data['commissionDetail'] = CommissionService::detail((int) $filters['sales_person_id'], $from, $to);
+                }
+                break;
         }
         return $data;
     }
@@ -180,13 +207,16 @@ final class ReportController extends Controller
             'date_from' => $filters['date_from'],
             'date_to'   => $filters['date_to'],
         ];
-        foreach (['supplier_id', 'buyer_id', 'category_id'] as $key) {
+        foreach (['supplier_id', 'buyer_id', 'category_id', 'sales_person_id'] as $key) {
             if ((int) $filters[$key] > 0) {
                 $q[$key] = (int) $filters[$key];
             }
         }
         if ((string) $filters['q'] !== '') {
             $q['q'] = $filters['q'];
+        }
+        if ((string) ($filters['direction'] ?? '') !== '') {
+            $q['direction'] = $filters['direction'];
         }
         return array_filter($q, static fn ($v) => $v !== '' && $v !== null);
     }
@@ -268,6 +298,50 @@ final class ReportController extends Controller
                 $isIn ? (float) $r['amount'] : 0,
                 $isIn ? 0 : (float) $r['amount'],
                 (float) $r['running_after'],
+            ];
+        }
+        return [$headers, $out];
+    }
+
+    /** @return array{0:array<int,string>,1:array<int,array<int,mixed>>} */
+    private function csvReturns(array $rows): array
+    {
+        $headers = ['No. Retur', 'Tanggal', 'Arah', 'Dokumen Sumber', 'Pihak', 'Alasan', 'Nilai Retur', 'Status', 'Penyelesaian'];
+        $out = [];
+        foreach ($rows as $r) {
+            $isPurchase = $r['direction'] === 'purchase';
+            $out[] = [
+                $r['return_no'],
+                $r['return_date'],
+                $isPurchase ? 'Ke Supplier' : 'Dari Pembeli',
+                $r['doc_no'],
+                $r['party_name'],
+                $isPurchase ? PurchaseReturn::reasonLabel($r['reason']) : SaleReturn::reasonLabel($r['reason']),
+                (float) $r['total_amount'],
+                $isPurchase ? PurchaseReturn::statusLabel($r['status']) : SaleReturn::statusLabel($r['status']),
+                $isPurchase ? PurchaseReturn::settlementLabel($r['settlement']) : SaleReturn::settlementLabel($r['settlement']),
+            ];
+        }
+        return [$headers, $out];
+    }
+
+    /** @return array{0:array<int,string>,1:array<int,array<int,mixed>>} */
+    private function csvCommissions(array $rows): array
+    {
+        $headers = ['Kode Sales', 'Nama Sales', 'Jumlah Invoice', 'Omzet Bruto', 'Retur', 'Omzet Netto', 'Terbayar', 'Dasar Komisi', 'Rate Efektif (%)', 'Komisi'];
+        $out = [];
+        foreach ($rows as $r) {
+            $out[] = [
+                $r['sales_person_code'],
+                $r['sales_person_name'],
+                (int) $r['count'],
+                (float) $r['gross'],
+                (float) $r['returns'],
+                (float) $r['net'],
+                (float) $r['paid'],
+                (float) $r['base'],
+                (float) $r['avg_rate'],
+                (float) $r['commission'],
             ];
         }
         return [$headers, $out];

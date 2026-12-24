@@ -55,6 +55,63 @@ function installer_run_sql_file(PDO $pdo, string $file): void
     }
 }
 
+/**
+ * Jalankan migrasi di database/migrations (berurutan). Aman diulang: error
+ * "duplicate column/key/constraint" diabaikan karena objeknya sudah ada.
+ */
+function installer_apply_migrations(PDO $pdo): array
+{
+    $applied = [];
+    $dir = __DIR__ . '/migrations';
+    if (!is_dir($dir)) {
+        return $applied;
+    }
+    $files = glob($dir . '/*.sql') ?: [];
+    sort($files);
+    foreach ($files as $file) {
+        $sql = (string) file_get_contents($file);
+        $statements = [];
+        $buffer = '';
+        foreach (preg_split("/\r?\n/", $sql) as $line) {
+            $trimmed = ltrim($line);
+            if (str_starts_with($trimmed, '--') || $trimmed === '') {
+                continue;
+            }
+            $buffer .= $line . "\n";
+            if (str_ends_with(rtrim($line), ';')) {
+                $statements[] = $buffer;
+                $buffer = '';
+            }
+        }
+        if (trim($buffer) !== '') {
+            $statements[] = $buffer;
+        }
+        foreach ($statements as $stmt) {
+            $stmt = trim($stmt);
+            if ($stmt === '') {
+                continue;
+            }
+            try {
+                $pdo->exec($stmt);
+            } catch (PDOException $e) {
+                $message = $e->getMessage();
+                $ignorable = str_contains($message, 'Duplicate column')
+                    || str_contains($message, 'Duplicate key name')
+                    || str_contains($message, 'Duplicate foreign key constraint name')
+                    || str_contains($message, 'already exists')
+                    // MySQL 5.7 melaporkan FK yang sudah ada sebagai error 1022
+                    // ("duplicate key in table '#sql-...'") saat ADD CONSTRAINT.
+                    || (str_contains($message, '1022') && preg_match('/ADD\s+CONSTRAINT/i', $stmt) === 1);
+                if (!$ignorable) {
+                    throw $e;
+                }
+            }
+        }
+        $applied[] = basename($file);
+    }
+    return $applied;
+}
+
 function installer_seed(PDO $pdo): array
 {
     $notes = [];
@@ -94,6 +151,20 @@ function installer_seed(PDO $pdo): array
         $supplierIds[$row['code']] = (int) $row['id'];
     }
 
+    // Master: sales person
+    $salesPersons = [
+        ['SP-001', 'Budi Santoso', '0813-1111-0001', 'budi@stokflow.local', 2.00],
+        ['SP-002', 'Siti Rahmawati', '0813-2222-0002', 'siti@stokflow.local', 1.50],
+    ];
+    foreach ($salesPersons as [$code, $name, $phone, $email, $rate]) {
+        $pdo->prepare('INSERT IGNORE INTO sales_persons (code, name, phone, email, default_rate, joined_at) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$code, $name, $phone, $email, $rate, date('Y-m-d', strtotime('-1 year'))]);
+    }
+    $salesPersonIds = [];
+    foreach ($pdo->query('SELECT id, code FROM sales_persons')->fetchAll() as $row) {
+        $salesPersonIds[$row['code']] = (int) $row['id'];
+    }
+
     // Master: buyers
     $buyers = [
         ['BYR-001', 'Umum / Walk-in', 'retail', null, null, 0],
@@ -107,6 +178,11 @@ function installer_seed(PDO $pdo): array
     foreach ($pdo->query('SELECT id, code FROM buyers')->fetchAll() as $row) {
         $buyerIds[$row['code']] = (int) $row['id'];
     }
+    // Sales penanggung jawab pelanggan (contoh).
+    $pdo->prepare('UPDATE buyers SET sales_person_id = ? WHERE code = ? AND sales_person_id IS NULL')
+        ->execute([$salesPersonIds['SP-001'], 'BYR-002']);
+    $pdo->prepare('UPDATE buyers SET sales_person_id = ? WHERE code = ? AND sales_person_id IS NULL')
+        ->execute([$salesPersonIds['SP-002'], 'BYR-003']);
 
     // Master: products (stok awal 0; stok masuk via transaksi)
     $products = [
@@ -218,8 +294,8 @@ function installer_seed(PDO $pdo): array
     foreach ($sale1Items as [, $qty, $price]) {
         $saleSub1 += $qty * $price;
     }
-    $pdo->prepare('INSERT INTO sales (invoice_no, buyer_id, sale_date, due_date, subtotal, discount, total_amount, paid_amount, payment_status, delivery_status, price_type, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        ->execute([$inv1, $buyerIds['BYR-002'], $today, date('Y-m-d', strtotime('+14 day')), $saleSub1, 0, $saleSub1, 0, 'unpaid', 'pending', 'grosir', 'Seed data', $userId]);
+    $pdo->prepare('INSERT INTO sales (invoice_no, buyer_id, sale_date, due_date, subtotal, item_discount, discount, total_amount, paid_amount, payment_status, delivery_status, price_type, sales_person_id, commission_mode, commission_rate, commission_base, commission_source, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$inv1, $buyerIds['BYR-002'], $today, date('Y-m-d', strtotime('+14 day')), $saleSub1, 0, 0, $saleSub1, 0, 'unpaid', 'pending', 'grosir', $salesPersonIds['SP-001'], 'cash', 2.00, 'net', 'master', 'Seed data', $userId]);
     $sale1 = (int) $pdo->lastInsertId();
     $saleItemIds1 = [];
     foreach ($sale1Items as [$sku, $qty, $price]) {
@@ -255,11 +331,22 @@ function installer_seed(PDO $pdo): array
     // ---- Penjualan contoh 2: retail, belum dikirim, belum dibayar
     $inv2 = $sequence($pdo, 'INV', $period);
     $sale2Sub = 5 * 15000;
-    $pdo->prepare('INSERT INTO sales (invoice_no, buyer_id, sale_date, due_date, subtotal, discount, total_amount, paid_amount, payment_status, delivery_status, price_type, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        ->execute([$inv2, $buyerIds['BYR-001'], $today, null, $sale2Sub, 0, $sale2Sub, 0, 'unpaid', 'pending', 'retail', 'Seed data', $userId]);
+    $pdo->prepare('INSERT INTO sales (invoice_no, buyer_id, sale_date, due_date, subtotal, item_discount, discount, total_amount, paid_amount, payment_status, delivery_status, price_type, sales_person_id, commission_mode, commission_rate, commission_base, commission_source, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$inv2, $buyerIds['BYR-001'], $today, null, $sale2Sub, 0, 0, $sale2Sub, 0, 'unpaid', 'pending', 'retail', $salesPersonIds['SP-002'], 'cash', 1.50, 'net', 'master', 'Seed data', $userId]);
     $sale2 = (int) $pdo->lastInsertId();
     $pdo->prepare('INSERT INTO sale_items (sale_id, product_id, qty, qty_delivered, unit_price, subtotal) VALUES (?, ?, ?, 0, ?, ?)')
         ->execute([$sale2, $productIds['KOP-01'], 5, 15000, $sale2Sub]);
+
+    // Pengaturan komisi default.
+    $pdo->prepare("INSERT INTO settings (setting_key, setting_value) VALUES
+            ('commission_enabled', '1'),
+            ('commission_mode', 'cash'),
+            ('commission_rate_default', '2.00'),
+            ('commission_base', 'net'),
+            ('commission_round_to', '0'),
+            ('commission_allow_invoice_override', '1'),
+            ('commission_min_payout', '0')
+        ON DUPLICATE KEY UPDATE setting_value = setting_value")->execute();
 
     $pdo->exec("SET FOREIGN_KEY_CHECKS = 1");
     $notes[] = 'Data master & contoh transaksi berhasil dibuat.';
@@ -274,6 +361,7 @@ if ($isCli || ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $pdo->exec("USE `{$dbName}`");
 
         installer_run_sql_file($pdo, __DIR__ . '/schema.sql');
+        installer_apply_migrations($pdo);
         installer_run_sql_file($pdo, __DIR__ . '/seed.sql');
 
         // Pastikan minimal ada admin & akun demo.

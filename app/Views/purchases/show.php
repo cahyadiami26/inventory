@@ -176,6 +176,55 @@ foreach ($items as $it) {
         </div>
       <?php endif; ?>
     </section>
+
+    <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg flex flex-col" id="retur">
+      <div class="p-gutter-lg border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
+        <div>
+          <h2 class="font-title text-title-lg text-light-on-surface">Retur ke Supplier (RTS)</h2>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Barang keluar dari stok dan nilai retur mengurangi hutang PO ini.</p>
+        </div>
+        <?php if ($canReturn): ?>
+          <a href="<?= url('purchase-returns.create', ['purchase_id' => (int) $purchase['id']]) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-secondary text-light-on-secondary hover:opacity-90 transition-opacity duration-state-change no-print">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">assignment_return</span>
+            <span class="font-label text-label-md">Buat Retur</span>
+          </a>
+        <?php endif; ?>
+      </div>
+      <?php if (($returns ?? []) === []): ?>
+        <p class="p-gutter-lg font-body text-body-md text-light-on-surface-variant">Belum ada retur untuk PO ini.</p>
+      <?php else: ?>
+        <div class="overflow-x-auto">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>No. Retur</th>
+                <th>Tanggal</th>
+                <th>Alasan</th>
+                <th class="text-right">Nilai</th>
+                <th>Status</th>
+                <th class="text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php foreach ($returns as $r): ?>
+                <tr>
+                  <td class="font-mono text-mono-md"><a href="<?= url('purchase-returns.show', ['id' => (int) $r['id']]) ?>" class="text-light-primary hover:underline"><?= e($r['return_no']) ?></a></td>
+                  <td><?= date_id($r['return_date']) ?></td>
+                  <td class="max-w-[220px] truncate" title="<?= e($r['reason'] ?? '') ?>"><?= e(\App\Models\PurchaseReturn::reasonLabel($r['reason']) ?: '—') ?></td>
+                  <td class="text-right tabular-nums"><?= rupiah($r['total_amount']) ?></td>
+                  <td><?= status_badge(\App\Models\PurchaseReturn::statusLabel($r['status']), \App\Models\PurchaseReturn::statusTone($r['status'])) ?></td>
+                  <td class="text-right">
+                    <a href="<?= url('purchase-returns.show', ['id' => (int) $r['id']]) ?>" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-primary hover:bg-light-surface-container-low transition-colors duration-state-change" title="Lihat retur" aria-label="Lihat retur <?= e($r['return_no']) ?>">
+                      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+                    </a>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      <?php endif; ?>
+    </section>
   </div>
 
   <!-- Kolom kanan: ringkasan hutang + pembayaran -->

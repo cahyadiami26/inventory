@@ -15,9 +15,11 @@ final class Sale
         return Database::fetch(
             'SELECT s.*, b.name AS buyer_name, b.code AS buyer_code, b.type AS buyer_type,
                     b.phone AS buyer_phone, b.address AS buyer_address,
+                    sp.name AS sales_person_name, sp.code AS sales_person_code, sp.default_rate AS sales_person_rate,
                     u.name AS creator_name
              FROM sales s
              JOIN buyers b ON b.id = s.buyer_id
+             LEFT JOIN sales_persons sp ON sp.id = s.sales_person_id
              LEFT JOIN users u ON u.id = s.created_by
              WHERE s.id = ?',
             [$id]
@@ -73,9 +75,11 @@ final class Sale
         $offset = max(0, ($page - 1) * $perPage);
         $rows = Database::fetchAll(
             "SELECT s.*, b.name AS buyer_name, b.type AS buyer_type,
+                    sp.name AS sales_person_name,
                     (SELECT COUNT(*) FROM delivery_orders d WHERE d.sale_id = s.id) AS delivery_count
              FROM sales s
              JOIN buyers b ON b.id = s.buyer_id
+             LEFT JOIN sales_persons sp ON sp.id = s.sales_person_id
              $where
              ORDER BY s.sale_date DESC, s.id DESC
              LIMIT $perPage OFFSET $offset",
@@ -86,40 +90,52 @@ final class Sale
 
     /**
      * Simpan invoice baru beserta itemnya dalam satu transaksi (stok belum berubah).
-     * @param array<int,array{product_id:int, qty:int, unit_price:float}> $items
+     *
+     * Setiap item dapat punya diskon sendiri (Rp); selain itu ada diskon global
+     * per invoice. Total = subtotal - Σ diskon item - diskon global.
+     *
+     * @param array<int,array{product_id:int, qty:int, unit_price:float, discount?:float}> $items
      */
     public static function create(array $data, array $items, ?int $userId): int
     {
         return Database::transaction(static function () use ($data, $items, $userId): int {
             $invoiceNo = NumberSequence::next('INV', $data['sale_date']);
-            [$subtotal, $total] = self::calculateTotals($items, (float) ($data['discount'] ?? 0));
+            [$subtotal, $itemDiscount, $total] = self::calculateTotals($items, (float) ($data['discount'] ?? 0));
 
             $id = Database::insert('sales', [
-                'invoice_no'      => $invoiceNo,
-                'buyer_id'        => (int) $data['buyer_id'],
-                'sale_date'       => $data['sale_date'],
-                'due_date'        => $data['due_date'] !== '' ? $data['due_date'] : null,
-                'subtotal'        => $subtotal,
-                'discount'        => (float) ($data['discount'] ?? 0),
-                'total_amount'    => $total,
-                'paid_amount'     => 0,
-                'payment_status'  => 'unpaid',
-                'delivery_status' => 'pending',
-                'price_type'      => in_array($data['price_type'] ?? '', ['retail', 'grosir'], true) ? $data['price_type'] : 'retail',
-                'notes'           => $data['notes'] !== '' ? $data['notes'] : null,
-                'created_by'      => $userId,
+                'invoice_no'         => $invoiceNo,
+                'buyer_id'           => (int) $data['buyer_id'],
+                'sale_date'          => $data['sale_date'],
+                'due_date'           => $data['due_date'] !== '' ? $data['due_date'] : null,
+                'subtotal'           => $subtotal,
+                'item_discount'      => $itemDiscount,
+                'discount'           => (float) ($data['discount'] ?? 0),
+                'total_amount'       => $total,
+                'paid_amount'        => 0,
+                'payment_status'     => 'unpaid',
+                'delivery_status'    => 'pending',
+                'price_type'         => in_array($data['price_type'] ?? '', ['retail', 'grosir'], true) ? $data['price_type'] : 'retail',
+                'sales_person_id'    => (int) ($data['sales_person_id'] ?? 0) > 0 ? (int) $data['sales_person_id'] : null,
+                'commission_mode'    => $data['commission_mode'] ?? null,
+                'commission_rate'    => isset($data['commission_rate']) ? (float) $data['commission_rate'] : null,
+                'commission_base'    => ($data['commission_base'] ?? 'net') === 'gross' ? 'gross' : 'net',
+                'commission_source'  => $data['commission_source'] ?? null,
+                'notes'              => $data['notes'] !== '' ? $data['notes'] : null,
+                'created_by'         => $userId,
             ]);
 
             foreach ($items as $item) {
                 $qty = (int) $item['qty'];
                 $price = (float) $item['unit_price'];
+                $discount = min(max(0.0, (float) ($item['discount'] ?? 0)), $qty * $price);
                 Database::insert('sale_items', [
                     'sale_id'       => $id,
                     'product_id'    => (int) $item['product_id'],
                     'qty'           => $qty,
                     'qty_delivered' => 0,
                     'unit_price'    => $price,
-                    'subtotal'      => $qty * $price,
+                    'discount'      => $discount,
+                    'subtotal'      => $qty * $price - $discount,
                 ]);
             }
 
@@ -128,8 +144,8 @@ final class Sale
     }
 
     /**
-     * Ubah invoice — hanya boleh saat belum ada surat jalan (delivery_status = pending).
-     * @param array<int,array{product_id:int, qty:int, unit_price:float}> $items
+     * Ubah invoice — hanya boleh saat belum ada surat jalan & belum ada retur.
+     * @param array<int,array{product_id:int, qty:int, unit_price:float, discount?:float}> $items
      */
     public static function update(int $id, array $data, array $items): void
     {
@@ -141,35 +157,50 @@ final class Sale
             if ($sale['delivery_status'] !== 'pending') {
                 throw new \RuntimeException('Invoice sudah memiliki surat jalan sehingga tidak dapat diubah.');
             }
+            $returnCount = (int) Database::fetchValue('SELECT COUNT(*) FROM sale_returns WHERE sale_id = ? AND status <> \'void\'', [$id], 0);
+            if ($returnCount > 0) {
+                throw new \RuntimeException('Invoice sudah memiliki nota retur sehingga tidak dapat diubah.');
+            }
 
-            [$subtotal, $total] = self::calculateTotals($items, (float) ($data['discount'] ?? 0));
+            [$subtotal, $itemDiscount, $total] = self::calculateTotals($items, (float) ($data['discount'] ?? 0));
             $alreadyPaid = PaymentService::totalPaid(PaymentService::TYPE_SALE, $id);
             if ($alreadyPaid > $total + 0.0001) {
                 throw new \RuntimeException('Total invoice baru (' . rupiah($total) . ') lebih kecil dari pembayaran yang sudah masuk (' . rupiah($alreadyPaid) . '). Invoice tidak dapat diubah.');
             }
 
-            Database::update('sales', [
-                'buyer_id'       => (int) $data['buyer_id'],
-                'sale_date'      => $data['sale_date'],
-                'due_date'       => $data['due_date'] !== '' ? $data['due_date'] : null,
-                'subtotal'       => $subtotal,
-                'discount'       => (float) ($data['discount'] ?? 0),
-                'total_amount'   => $total,
-                'price_type'     => in_array($data['price_type'] ?? '', ['retail', 'grosir'], true) ? $data['price_type'] : 'retail',
-                'notes'          => $data['notes'] !== '' ? $data['notes'] : null,
-            ], 'id = :where_id', ['where_id' => $id]);
+            $update = [
+                'buyer_id'        => (int) $data['buyer_id'],
+                'sale_date'       => $data['sale_date'],
+                'due_date'        => $data['due_date'] !== '' ? $data['due_date'] : null,
+                'subtotal'        => $subtotal,
+                'item_discount'   => $itemDiscount,
+                'discount'        => (float) ($data['discount'] ?? 0),
+                'total_amount'    => $total,
+                'price_type'      => in_array($data['price_type'] ?? '', ['retail', 'grosir'], true) ? $data['price_type'] : 'retail',
+                'notes'           => $data['notes'] !== '' ? $data['notes'] : null,
+            ];
+            if (array_key_exists('sales_person_id', $data)) {
+                $update['sales_person_id'] = (int) ($data['sales_person_id'] ?? 0) > 0 ? (int) $data['sales_person_id'] : null;
+                $update['commission_mode'] = $data['commission_mode'] ?? null;
+                $update['commission_rate'] = isset($data['commission_rate']) ? (float) $data['commission_rate'] : null;
+                $update['commission_base'] = ($data['commission_base'] ?? 'net') === 'gross' ? 'gross' : 'net';
+                $update['commission_source'] = $data['commission_source'] ?? null;
+            }
+            Database::update('sales', $update, 'id = :where_id', ['where_id' => $id]);
 
             Database::execute('DELETE FROM sale_items WHERE sale_id = ?', [$id]);
             foreach ($items as $item) {
                 $qty = (int) $item['qty'];
                 $price = (float) $item['unit_price'];
+                $discount = min(max(0.0, (float) ($item['discount'] ?? 0)), $qty * $price);
                 Database::insert('sale_items', [
                     'sale_id'       => $id,
                     'product_id'    => (int) $item['product_id'],
                     'qty'           => $qty,
                     'qty_delivered' => 0,
                     'unit_price'    => $price,
-                    'subtotal'      => $qty * $price,
+                    'discount'      => $discount,
+                    'subtotal'      => $qty * $price - $discount,
                 ]);
             }
 
@@ -186,7 +217,8 @@ final class Sale
             [$id],
             0
         );
-        if ($deliveries > 0 || $payments > 0) {
+        $returns = (int) Database::fetchValue('SELECT COUNT(*) FROM sale_returns WHERE sale_id = ?', [$id], 0);
+        if ($deliveries > 0 || $payments > 0 || $returns > 0) {
             return false;
         }
         Database::execute('DELETE FROM sales WHERE id = ?', [$id]);
@@ -194,16 +226,36 @@ final class Sale
     }
 
     /**
-     * @return array{0:float,1:float}
+     * Hitung subtotal, total diskon item, dan total invoice.
+     *
+     * @return array{0:float,1:float,2:float} [subtotal kotor, diskon item, total]
      */
-    private static function calculateTotals(array $items, float $discount): array
+    public static function calculateTotals(array $items, float $discount): array
     {
         $subtotal = 0.0;
+        $itemDiscount = 0.0;
         foreach ($items as $item) {
-            $subtotal += (int) $item['qty'] * (float) $item['unit_price'];
+            $gross = (int) $item['qty'] * (float) $item['unit_price'];
+            $lineDiscount = min(max(0.0, (float) ($item['discount'] ?? 0)), $gross);
+            $subtotal += $gross;
+            $itemDiscount += $lineDiscount;
         }
-        $total = max(0.0, $subtotal - $discount);
-        return [$subtotal, $total];
+        $discount = min(max(0.0, $discount), max(0.0, $subtotal - $itemDiscount));
+        $total = max(0.0, $subtotal - $itemDiscount - $discount);
+        return [$subtotal, $itemDiscount, $total];
+    }
+
+    /** Riwayat nota retur dari pembeli (termasuk draft & void). */
+    public static function returns(int $saleId): array
+    {
+        return Database::fetchAll(
+            'SELECT r.*, u.name AS creator_name
+             FROM sale_returns r
+             LEFT JOIN users u ON u.id = r.created_by
+             WHERE r.sale_id = ?
+             ORDER BY r.id DESC',
+            [$saleId]
+        );
     }
 
     public static function deliveries(int $saleId): array

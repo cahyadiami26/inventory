@@ -48,6 +48,25 @@ CREATE TABLE IF NOT EXISTS `suppliers` (
   UNIQUE KEY `uq_suppliers_code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `sales_persons` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `code` VARCHAR(20) NOT NULL,
+  `name` VARCHAR(100) NOT NULL,
+  `phone` VARCHAR(30) DEFAULT NULL,
+  `email` VARCHAR(100) DEFAULT NULL,
+  `user_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Opsional: akun login milik sales',
+  `default_rate` DECIMAL(5,2) NOT NULL DEFAULT 2.00 COMMENT 'Persentase komisi default (%)',
+  `joined_at` DATE DEFAULT NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `notes` TEXT DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_sales_persons_code` (`code`),
+  KEY `idx_sales_persons_user` (`user_id`),
+  CONSTRAINT `fk_sales_persons_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `buyers` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `code` VARCHAR(30) NOT NULL,
@@ -56,11 +75,14 @@ CREATE TABLE IF NOT EXISTS `buyers` (
   `phone` VARCHAR(30) DEFAULT NULL,
   `address` TEXT DEFAULT NULL,
   `credit_limit` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `sales_person_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Sales penanggung jawab pelanggan',
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_buyers_code` (`code`)
+  UNIQUE KEY `uq_buyers_code` (`code`),
+  KEY `idx_buyers_sales_person` (`sales_person_id`),
+  CONSTRAINT `fk_buyers_sales_person` FOREIGN KEY (`sales_person_id`) REFERENCES `sales_persons` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `categories` (
@@ -118,6 +140,7 @@ CREATE TABLE IF NOT EXISTS `purchases` (
   `subtotal` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
   `discount` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
   `total_amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `return_amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00 COMMENT 'Akumulasi nilai retur ke supplier',
   `paid_amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
   `payment_status` ENUM('unpaid','partial','paid') NOT NULL DEFAULT 'unpaid',
   `receipt_status` ENUM('pending','partial','received') NOT NULL DEFAULT 'pending',
@@ -189,13 +212,20 @@ CREATE TABLE IF NOT EXISTS `sales` (
   `buyer_id` BIGINT UNSIGNED NOT NULL,
   `sale_date` DATE NOT NULL,
   `due_date` DATE DEFAULT NULL,
-  `subtotal` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-  `discount` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `subtotal` DECIMAL(15,2) NOT NULL DEFAULT 0.00 COMMENT 'Jumlah qty x harga sebelum diskon',
+  `item_discount` DECIMAL(15,2) NOT NULL DEFAULT 0.00 COMMENT 'Total diskon per item',
+  `discount` DECIMAL(15,2) NOT NULL DEFAULT 0.00 COMMENT 'Diskon global per invoice',
   `total_amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `return_amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00 COMMENT 'Akumulasi nilai retur dari pembeli',
   `paid_amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
   `payment_status` ENUM('unpaid','partial','paid') NOT NULL DEFAULT 'unpaid',
   `delivery_status` ENUM('pending','partial','delivered') NOT NULL DEFAULT 'pending',
   `price_type` ENUM('retail','grosir') NOT NULL DEFAULT 'retail',
+  `sales_person_id` BIGINT UNSIGNED DEFAULT NULL,
+  `commission_mode` ENUM('cash','accrual','on_paid','per_invoice') DEFAULT NULL COMMENT 'Snapshot mode saat invoice dibuat',
+  `commission_rate` DECIMAL(5,2) DEFAULT NULL COMMENT 'Snapshot persentase komisi (%)',
+  `commission_base` ENUM('net','gross') NOT NULL DEFAULT 'net',
+  `commission_source` ENUM('master','invoice','migration') DEFAULT NULL,
   `notes` TEXT DEFAULT NULL,
   `created_by` BIGINT UNSIGNED DEFAULT NULL,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -206,7 +236,9 @@ CREATE TABLE IF NOT EXISTS `sales` (
   KEY `idx_sales_date` (`sale_date`),
   KEY `idx_sales_payment_status` (`payment_status`),
   KEY `idx_sales_delivery_status` (`delivery_status`),
+  KEY `idx_sales_sales_person` (`sales_person_id`),
   CONSTRAINT `fk_sales_buyer` FOREIGN KEY (`buyer_id`) REFERENCES `buyers` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_sales_sales_person` FOREIGN KEY (`sales_person_id`) REFERENCES `sales_persons` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_sales_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -217,7 +249,8 @@ CREATE TABLE IF NOT EXISTS `sale_items` (
   `qty` INT NOT NULL DEFAULT 0,
   `qty_delivered` INT NOT NULL DEFAULT 0,
   `unit_price` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-  `subtotal` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `discount` DECIMAL(15,2) NOT NULL DEFAULT 0.00 COMMENT 'Diskon baris (Rp)',
+  `subtotal` DECIMAL(15,2) NOT NULL DEFAULT 0.00 COMMENT 'qty x harga - diskon baris',
   PRIMARY KEY (`id`),
   KEY `idx_sale_items_sale` (`sale_id`),
   KEY `idx_sale_items_product` (`product_id`),
@@ -321,7 +354,7 @@ CREATE TABLE IF NOT EXISTS `stock_movements` (
   `qty` INT NOT NULL DEFAULT 0,
   `stock_before` INT NOT NULL DEFAULT 0,
   `stock_after` INT NOT NULL DEFAULT 0,
-  `reference_type` ENUM('goods_receipt','delivery_order','adjustment','opening','sale') NOT NULL DEFAULT 'adjustment',
+  `reference_type` ENUM('goods_receipt','delivery_order','adjustment','opening','sale','purchase_return','sale_return') NOT NULL DEFAULT 'adjustment',
   `reference_id` BIGINT UNSIGNED DEFAULT NULL,
   `notes` VARCHAR(255) DEFAULT NULL,
   `created_by` BIGINT UNSIGNED DEFAULT NULL,
@@ -332,6 +365,101 @@ CREATE TABLE IF NOT EXISTS `stock_movements` (
   KEY `idx_stock_movements_date` (`movement_date`),
   CONSTRAINT `fk_stock_movements_product` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_stock_movements_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- 4b. RETUR PEMBELIAN (ke supplier) & RETUR PENJUALAN (dari pembeli)
+-- ---------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS `purchase_returns` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `return_no` VARCHAR(40) NOT NULL,
+  `purchase_id` BIGINT UNSIGNED NOT NULL,
+  `return_date` DATE NOT NULL,
+  `reason` ENUM('damaged','wrong_item','expired','quality','other') NOT NULL DEFAULT 'other',
+  `total_amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `status` ENUM('draft','posted','void') NOT NULL DEFAULT 'draft',
+  `settlement` ENUM('none','cash_refund','supplier_credit') NOT NULL DEFAULT 'none',
+  `settled_at` DATETIME DEFAULT NULL,
+  `notes` TEXT DEFAULT NULL,
+  `void_reason` VARCHAR(255) DEFAULT NULL,
+  `created_by` BIGINT UNSIGNED DEFAULT NULL,
+  `posted_by` BIGINT UNSIGNED DEFAULT NULL,
+  `posted_at` DATETIME DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_purchase_returns_no` (`return_no`),
+  KEY `idx_purchase_returns_purchase` (`purchase_id`),
+  KEY `idx_purchase_returns_date` (`return_date`),
+  KEY `idx_purchase_returns_status` (`status`),
+  CONSTRAINT `fk_purchase_returns_purchase` FOREIGN KEY (`purchase_id`) REFERENCES `purchases` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_purchase_returns_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `purchase_return_items` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `return_id` BIGINT UNSIGNED NOT NULL,
+  `purchase_item_id` BIGINT UNSIGNED NOT NULL,
+  `product_id` BIGINT UNSIGNED NOT NULL,
+  `qty` INT NOT NULL DEFAULT 0,
+  `qty_received` INT NOT NULL DEFAULT 0 COMMENT 'Snapshot qty diterima saat retur',
+  `unit_price` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `discount_share` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `subtotal` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `condition` ENUM('good','damaged') NOT NULL DEFAULT 'good',
+  PRIMARY KEY (`id`),
+  KEY `idx_purchase_return_items_return` (`return_id`),
+  KEY `idx_purchase_return_items_item` (`purchase_item_id`),
+  CONSTRAINT `fk_purchase_return_items_return` FOREIGN KEY (`return_id`) REFERENCES `purchase_returns` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_purchase_return_items_pitem` FOREIGN KEY (`purchase_item_id`) REFERENCES `purchase_items` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_purchase_return_items_product` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `sale_returns` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `return_no` VARCHAR(40) NOT NULL,
+  `sale_id` BIGINT UNSIGNED NOT NULL,
+  `return_date` DATE NOT NULL,
+  `reason` ENUM('damaged','wrong_item','expired','quality','over_delivery','other') NOT NULL DEFAULT 'other',
+  `total_amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `stock_amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00 COMMENT 'Nilai barang kondisi baik yang masuk stok',
+  `status` ENUM('draft','posted','void') NOT NULL DEFAULT 'draft',
+  `settlement` ENUM('none','cash_refund','buyer_credit') NOT NULL DEFAULT 'none',
+  `settled_at` DATETIME DEFAULT NULL,
+  `notes` TEXT DEFAULT NULL,
+  `void_reason` VARCHAR(255) DEFAULT NULL,
+  `created_by` BIGINT UNSIGNED DEFAULT NULL,
+  `posted_by` BIGINT UNSIGNED DEFAULT NULL,
+  `posted_at` DATETIME DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_sale_returns_no` (`return_no`),
+  KEY `idx_sale_returns_sale` (`sale_id`),
+  KEY `idx_sale_returns_date` (`return_date`),
+  KEY `idx_sale_returns_status` (`status`),
+  CONSTRAINT `fk_sale_returns_sale` FOREIGN KEY (`sale_id`) REFERENCES `sales` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_sale_returns_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `sale_return_items` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `return_id` BIGINT UNSIGNED NOT NULL,
+  `sale_item_id` BIGINT UNSIGNED NOT NULL,
+  `product_id` BIGINT UNSIGNED NOT NULL,
+  `qty` INT NOT NULL DEFAULT 0,
+  `qty_delivered` INT NOT NULL DEFAULT 0 COMMENT 'Snapshot qty terkirim saat retur',
+  `unit_price` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `discount_share` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `subtotal` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `condition` ENUM('good','damaged') NOT NULL DEFAULT 'good',
+  PRIMARY KEY (`id`),
+  KEY `idx_sale_return_items_return` (`return_id`),
+  KEY `idx_sale_return_items_item` (`sale_item_id`),
+  CONSTRAINT `fk_sale_return_items_return` FOREIGN KEY (`return_id`) REFERENCES `sale_returns` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_sale_return_items_sitem` FOREIGN KEY (`sale_item_id`) REFERENCES `sale_items` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_sale_return_items_product` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------

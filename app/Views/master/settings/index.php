@@ -57,6 +57,106 @@ $val = static function (string $key, mixed $default = '') use ($old, $settings):
   </form>
 </section>
 
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md max-w-3xl" id="komisi">
+  <div class="flex flex-col gap-gutter-xs">
+    <h2 class="font-title text-title-lg text-light-on-surface">Komisi Sales</h2>
+    <p class="font-body text-body-sm text-light-on-surface-variant">Pengaturan ini menentukan <strong>kapan</strong> dan <strong>rate mana</strong> yang dipakai untuk menghitung komisi. Setiap invoice menyimpan snapshot saat dibuat, sehingga perubahan hanya berlaku untuk invoice baru.</p>
+  </div>
+  <form method="post" action="<?= url('settings.update') ?>" class="flex flex-col gap-gutter-md">
+    <?= csrf_field() ?>
+    <input type="hidden" name="company_name" value="<?= $val('company_name') ?>">
+    <input type="hidden" name="company_address" value="<?= $val('company_address') ?>">
+    <input type="hidden" name="company_phone" value="<?= $val('company_phone') ?>">
+    <input type="hidden" name="company_email" value="<?= $val('company_email') ?>">
+
+    <label class="inline-flex items-center gap-gutter-sm font-body text-body-md text-light-on-surface">
+      <input type="checkbox" name="commission_enabled" value="1" class="rounded border-light-outline"<?= ($settings['commission_enabled'] ?? '1') === '1' ? ' checked' : '' ?>>
+      Aktifkan modul komisi sales
+    </label>
+
+    <div>
+      <span class="label-base">Dasar perhitungan komisi</span>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+        <?php
+        $modes = [
+            'cash'        => ['Cash basis', 'Rate × nilai yang sudah dibayar buyer (DP langsung dihitung).'],
+            'accrual'     => ['Saat invoice', 'Rate × nilai netto invoice, diakui saat invoice terbit.'],
+            'on_paid'     => ['Saat lunas', 'Rate × nilai netto, baru muncul setelah invoice lunas.'],
+            'per_invoice' => ['Persentase per invoice', 'Rate wajib diisi di setiap invoice, dihitung dari pembayaran.'],
+        ];
+        $currentMode = (string) ($settings['commission_mode'] ?? 'cash');
+        foreach ($modes as $key => [$label, $desc]): ?>
+          <label class="flex items-start gap-gutter-sm p-gutter-sm rounded-md border border-light-outline-variant bg-light-surface-container-lowest cursor-pointer">
+            <input type="radio" name="commission_mode" value="<?= e($key) ?>" class="mt-1"<?= $currentMode === $key ? ' checked' : '' ?>>
+            <span class="flex flex-col gap-0.5">
+              <span class="font-label text-label-md text-light-on-surface"><?= e($label) ?></span>
+              <span class="font-body text-body-sm text-light-on-surface-variant"><?= e($desc) ?></span>
+            </span>
+          </label>
+        <?php endforeach; ?>
+      </div>
+      <?= form_error($errors, 'commission_mode') ?>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+      <div>
+        <label class="label-base" for="commission_rate_default">Persentase Default (%)</label>
+        <input class="input-base" type="number" min="0" max="100" step="0.01" id="commission_rate_default" name="commission_rate_default" value="<?= $val('commission_rate_default', '2.00') ?>">
+        <?= form_error($errors, 'commission_rate_default') ?>
+      </div>
+      <div>
+        <label class="label-base" for="commission_round_to">Pembulatan Komisi (Rp)</label>
+        <select class="select-base" id="commission_round_to" name="commission_round_to">
+          <?php foreach (['0' => 'Tanpa pembulatan', '1' => 'Ke rupiah terdekat', '100' => 'Ke Rp 100', '500' => 'Ke Rp 500', '1000' => 'Ke Rp 1.000'] as $value => $label): ?>
+            <option value="<?= e($value) ?>"<?= selected($value, (string) ($settings['commission_round_to'] ?? '0')) ?>><?= e($label) ?></option>
+          <?php endforeach; ?>
+        </select>
+        <?= form_error($errors, 'commission_round_to') ?>
+      </div>
+      <div>
+        <label class="label-base" for="commission_min_payout">Minimum Payout (Rp)</label>
+        <input class="input-base" type="number" min="0" step="1" id="commission_min_payout" name="commission_min_payout" value="<?= $val('commission_min_payout', '0') ?>">
+        <?= form_error($errors, 'commission_min_payout') ?>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+      <div>
+        <span class="label-base">Dasar nilai</span>
+        <div class="flex flex-col gap-gutter-xs">
+          <label class="inline-flex items-center gap-gutter-sm font-body text-body-md text-light-on-surface">
+            <input type="radio" name="commission_base" value="net"<?= ($settings['commission_base'] ?? 'net') === 'net' ? ' checked' : '' ?>>
+            Netto (setelah diskon item, diskon invoice & retur)
+          </label>
+          <label class="inline-flex items-center gap-gutter-sm font-body text-body-md text-light-on-surface">
+            <input type="radio" name="commission_base" value="gross"<?= ($settings['commission_base'] ?? 'net') === 'gross' ? ' checked' : '' ?>>
+            Bruto (sebelum diskon)
+          </label>
+        </div>
+        <?= form_error($errors, 'commission_base') ?>
+      </div>
+      <label class="flex items-start gap-gutter-sm font-body text-body-md text-light-on-surface">
+        <input type="checkbox" name="commission_allow_invoice_override" value="1" class="mt-1"<?= ($settings['commission_allow_invoice_override'] ?? '1') === '1' ? ' checked' : '' ?>>
+        <span class="flex flex-col gap-0.5">
+          <span>Izinkan rate khusus per invoice</span>
+          <span class="font-body text-body-sm text-light-on-surface-variant">Otomatis wajib bila mode “Persentase per invoice” dipilih.</span>
+        </span>
+      </label>
+    </div>
+
+    <p class="font-body text-body-sm text-light-on-surface-variant bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-sm">
+      Perubahan berlaku untuk invoice baru; invoice lama memakai nilai yang tersimpan saat dibuat. Untuk mode <em>Persentase per invoice</em>, kolom Komisi (%) di form invoice wajib diisi.
+    </p>
+
+    <div class="flex justify-end">
+      <button type="submit" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
+        <span class="font-label text-label-lg">Simpan Pengaturan Komisi</span>
+      </button>
+    </div>
+  </form>
+</section>
+
 <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-sm max-w-3xl">
   <h2 class="font-title text-title-md text-light-on-surface">Pratinjau Kop Dokumen</h2>
   <div class="p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant">

@@ -48,7 +48,7 @@ $receivables = $receivables ?? [];
 </div>
 
 <!-- Kartu KPI -->
-<section aria-label="Ringkasan metrik utama" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-gutter-md items-stretch">
+<section aria-label="Ringkasan metrik utama" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-gutter-md items-stretch">
   <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col justify-between gap-gutter-md">
     <header class="flex items-center justify-between gap-gutter-sm">
       <span class="font-title text-title-md text-light-on-surface-variant">Nilai Persediaan</span>
@@ -109,6 +109,22 @@ $receivables = $receivables ?? [];
       <div class="flex items-center gap-gutter-sm">
         <span class="font-label text-label-sm bg-light-error-container text-light-on-error-container px-gutter-sm py-gutter-xs rounded-full"><?= num_id($stats['due_soon'] ?? 0) ?> Jatuh Tempo</span>
         <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Hutang: <?= rupiah($stats['total_payable'] ?? 0) ?></span>
+      </div>
+    </div>
+  </article>
+
+  <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col justify-between gap-gutter-md">
+    <header class="flex items-center justify-between gap-gutter-sm">
+      <span class="font-title text-title-md text-light-on-surface-variant">Retur Bulan Ini</span>
+      <span class="w-9 h-9 rounded-md bg-light-surface-container-high text-light-on-surface flex items-center justify-center">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">assignment_return</span>
+      </span>
+    </header>
+    <div class="flex flex-col gap-gutter-xs">
+      <p class="font-headline text-headline-md text-light-on-surface tabular-nums"><?= rupiah($stats['retur_amount'] ?? 0) ?></p>
+      <div class="flex items-center gap-gutter-sm">
+        <span class="font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container px-gutter-sm py-gutter-xs rounded-full"><?= num_id($stats['retur_count'] ?? 0) ?> Nota</span>
+        <a href="<?= url('reports', ['tab' => 'returns']) ?>" class="font-body text-body-sm text-light-primary hover:underline">Lihat laporan retur</a>
       </div>
     </div>
   </article>

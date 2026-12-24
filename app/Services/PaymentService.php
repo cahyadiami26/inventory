@@ -44,6 +44,17 @@ final class PaymentService
         return 'partial';
     }
 
+    /** Nilai dokumen setelah dikurangi retur (netto tagihan). */
+    public static function netTotal(string $referenceType, int $referenceId): float
+    {
+        $table = self::tableFor($referenceType);
+        $row = Database::fetch("SELECT total_amount, return_amount FROM `$table` WHERE id = ?", [$referenceId]);
+        if ($row === null) {
+            return 0.0;
+        }
+        return max(0.0, round((float) $row['total_amount'] - (float) $row['return_amount'], 2));
+    }
+
     /**
      * Hitung ulang paid_amount & payment_status dari tabel payments, lalu simpan.
      * @return array{paid_amount:float,total_amount:float,remaining:float,payment_status:string}
@@ -51,11 +62,11 @@ final class PaymentService
     public static function recalculate(string $referenceType, int $referenceId): array
     {
         $table = self::tableFor($referenceType);
-        $doc = Database::fetch("SELECT id, total_amount FROM `$table` WHERE id = ?", [$referenceId]);
+        $doc = Database::fetch("SELECT id, total_amount, return_amount FROM `$table` WHERE id = ?", [$referenceId]);
         if ($doc === null) {
             throw new \RuntimeException('Dokumen referensi tidak ditemukan.');
         }
-        $total = (float) $doc['total_amount'];
+        $total = max(0.0, (float) $doc['total_amount'] - (float) $doc['return_amount']);
         $paid = self::totalPaid($referenceType, $referenceId);
         if ($paid > $total) {
             // Data tidak konsisten (mis. dokumen diedit setelah dibayar) — jangan melebihi total.
@@ -71,6 +82,7 @@ final class PaymentService
         return [
             'paid_amount'    => $paid,
             'total_amount'   => $total,
+            'return_amount'  => (float) $doc['return_amount'],
             'remaining'      => max(0.0, $total - $paid),
             'payment_status' => $status,
         ];
@@ -109,7 +121,7 @@ final class PaymentService
                 throw new \RuntimeException('Dokumen yang akan dibayar tidak ditemukan.');
             }
 
-            $total = (float) $doc['total_amount'];
+            $total = max(0.0, (float) $doc['total_amount'] - (float) ($doc['return_amount'] ?? 0));
             $alreadyPaid = self::totalPaid($referenceType, $referenceId);
             $remaining = round($total - $alreadyPaid, 2);
 
@@ -167,8 +179,7 @@ final class PaymentService
     /** Sisa tagihan dokumen. */
     public static function remaining(string $referenceType, int $referenceId): float
     {
-        $table = self::tableFor($referenceType);
-        $total = (float) Database::fetchValue("SELECT total_amount FROM `$table` WHERE id = ?", [$referenceId], 0);
+        $total = self::netTotal($referenceType, $referenceId);
         $paid = self::totalPaid($referenceType, $referenceId);
         return max(0.0, round($total - $paid, 2));
     }

@@ -200,6 +200,8 @@ ALTER TABLE stock_movements MODIFY reference_type
 
 > Catatan: `install.php` saat ini hanya `CREATE TABLE IF NOT EXISTS`. Untuk kolom/enum baru saya sarankan menambahkan folder `database/migrations/` + runner kecil yang dijalankan installer (idempoten: cek `information_schema`), supaya instalasi lama tidak perlu drop database.
 
+> **Status implementasi (2026-12-17):** §2–§5, Batch 7b (diskon item) dan §6 (komisi 4 mode) sudah diimplementasikan. Nama field form diskon global adalah `invoice_discount` (kolom DB tetap `sales.discount`) agar tidak bentrok dengan array `discount[]` per item. Porsi diskon **item** ikut dialokasikan proporsional per unit yang diretur, di samping porsi diskon global; alokasi memakai nilai baris setelah diskon item. Detail bukti uji ada di `docs/progress.md` Batch 7/7b/8.
+
 ### 4.1 Validasi & rumus inti (dipakai bersama)
 
 ```

@@ -14,7 +14,10 @@ use App\Models\Buyer;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Models\SaleReturn;
+use App\Models\SalesPerson;
 use App\Services\ActivityLogger;
+use App\Services\CommissionService;
 use App\Services\PaymentService;
 
 final class SaleController extends Controller
@@ -51,6 +54,7 @@ final class SaleController extends Controller
                 'product_id' => (int) $it['product_id'],
                 'qty'        => (int) $it['qty'],
                 'unit_price' => (float) $it['unit_price'],
+                'discount'   => (float) ($it['discount'] ?? 0),
             ], Sale::items($editId));
         }
         if ($editing !== null && $form['old'] === []) {
@@ -61,6 +65,8 @@ final class SaleController extends Controller
                     'due_date'   => (string) ($editing['due_date'] ?? ''),
                     'discount'   => (string) (0 + $editing['discount']),
                     'price_type' => $editing['price_type'],
+                    'sales_person_id' => (string) ($editing['sales_person_id'] ?? ''),
+                    'commission_rate' => $editing['commission_rate'] !== null ? (string) (0 + $editing['commission_rate']) : '',
                     'notes'      => (string) ($editing['notes'] ?? ''),
                     'items'      => $editingItems,
                 ],
@@ -84,6 +90,9 @@ final class SaleController extends Controller
             'errors' => $form['errors'],
             'canManage' => Auth::can('sales.manage'),
             'showCost' => Auth::can('cost.view') || Auth::isOwnerOrAdmin(),
+            'salesPersons' => SalesPerson::all(true),
+            'commission' => CommissionService::settings(),
+            'canSeeCommission' => Auth::can('commissions.view') || Auth::isOwnerOrAdmin(),
         ]);
     }
 
@@ -108,6 +117,11 @@ final class SaleController extends Controller
             'canManage' => Auth::can('sales.manage'),
             'canPay' => Auth::can('payments.manage'),
             'canDeliver' => Auth::can('deliveries.manage'),
+            'returns' => Sale::returns($id),
+            'canReturn' => Auth::can('returns.manage'),
+            'canPostReturn' => Auth::can('returns.post'),
+            'commission' => CommissionService::settings(),
+            'canSeeCommission' => Auth::can('commissions.view') || Auth::isOwnerOrAdmin(),
             'old' => $form['old'],
             'errors' => $form['errors'],
         ]);
@@ -128,6 +142,7 @@ final class SaleController extends Controller
             Response::redirectWithErrors('sales', [], array_merge($data, ['items' => $items]), $errors);
         }
 
+        $data = $this->withCommission($data);
         $id = Sale::create($data, $items, Auth::id());
         $sale = Sale::find($id);
         ActivityLogger::log('sale.create', 'Buat invoice ' . ($sale['invoice_no'] ?? '#' . $id) . ' total ' . rupiah($sale['total_amount'] ?? 0));
@@ -162,7 +177,7 @@ final class SaleController extends Controller
         }
 
         try {
-            Sale::update($id, $data, $items);
+            Sale::update($id, $this->withCommission($data), $items);
         } catch (\Throwable $e) {
             $this->flash('error', $e->getMessage());
             $this->redirectRoute('sales.show', ['id' => $id]);
@@ -195,10 +210,60 @@ final class SaleController extends Controller
             'buyer_id'   => $request->int('buyer_id'),
             'sale_date'  => $request->str('sale_date', today()),
             'due_date'   => $request->str('due_date'),
-            'discount'   => $request->float('discount'),
+            'discount'   => $request->float('invoice_discount'),
             'price_type' => $request->str('price_type', 'retail'),
+            'sales_person_id' => $request->int('sales_person_id'),
+            'commission_rate_input' => $request->str('commission_rate'),
             'notes'      => $request->str('notes'),
         ];
+    }
+
+    /**
+     * Lengkapi data invoice dengan snapshot komisi (mode, rate, dasar, sumber).
+     * @param array<string,mixed> $data
+     * @return array<string,mixed>
+     */
+    private function withCommission(array $data): array
+    {
+        $settings = CommissionService::settings();
+        $salesPersonId = (int) ($data['sales_person_id'] ?? 0);
+        if (!$settings['enabled']) {
+            $data['sales_person_id'] = $salesPersonId > 0 ? $salesPersonId : 0;
+            $data['commission_mode'] = null;
+            $data['commission_rate'] = null;
+            $data['commission_base'] = 'net';
+            $data['commission_source'] = null;
+            return $data;
+        }
+
+        // Default dari buyer bila tidak dipilih.
+        if ($salesPersonId <= 0) {
+            $buyerId = (int) ($data['buyer_id'] ?? 0);
+            $buyer = $buyerId > 0 ? Buyer::find($buyerId) : null;
+            $salesPersonId = (int) ($buyer['sales_person_id'] ?? 0);
+        }
+
+        $salesPerson = $salesPersonId > 0 ? SalesPerson::find($salesPersonId) : null;
+        $input = trim((string) ($data['commission_rate_input'] ?? ''));
+        $invoiceRate = $input !== '' && is_numeric($input) ? (float) $input : null;
+
+        $resolved = CommissionService::resolveRate(
+            $invoiceRate,
+            $salesPerson,
+            $settings['rate_default'],
+            $settings['mode'],
+            $settings['allow_override']
+        );
+
+        $data['sales_person_id'] = $salesPersonId > 0 ? $salesPersonId : 0;
+        $data['commission_mode'] = $settings['mode'];
+        $data['commission_rate'] = $resolved['rate'];
+        $data['commission_base'] = $settings['base'];
+        $data['commission_source'] = $salesPersonId > 0 ? $resolved['source'] : null;
+        if ($salesPersonId <= 0) {
+            $data['commission_rate'] = 0;
+        }
+        return $data;
     }
 
     /**
@@ -212,6 +277,7 @@ final class SaleController extends Controller
         $productIds = $request->arr('product_id');
         $qtys = $request->arr('qty');
         $prices = $request->arr('unit_price');
+        $discounts = $request->arr('discount');
         $items = [];
         $errors = [];
         $seen = [];
@@ -223,6 +289,7 @@ final class SaleController extends Controller
             }
             $qtyRaw = trim((string) ($qtys[$idx] ?? ''));
             $priceRaw = trim((string) ($prices[$idx] ?? '0'));
+            $discountRaw = trim((string) ($discounts[$idx] ?? '0'));
             $qty = (int) $qtyRaw;
             if ($qty <= 0) {
                 $errors['items'] = 'Qty pesanan harus lebih besar dari 0.';
@@ -236,11 +303,23 @@ final class SaleController extends Controller
                 $errors['items'] = 'Harga satuan tidak valid.';
                 continue;
             }
+            if ($discountRaw === '') {
+                $discountRaw = '0';
+            }
+            if (!is_numeric($discountRaw) || (float) $discountRaw < 0) {
+                $errors['items'] = 'Diskon item tidak valid.';
+                continue;
+            }
+            if ((float) $discountRaw > $qty * (float) $priceRaw + 0.0001) {
+                $errors['items'] = 'Diskon item tidak boleh melebihi subtotal baris (qty x harga).';
+                continue;
+            }
             $seen[$productId] = true;
             $items[] = [
                 'product_id' => $productId,
                 'qty'        => $qty,
                 'unit_price' => (float) $priceRaw,
+                'discount'   => (float) $discountRaw,
             ];
         }
 
@@ -260,6 +339,40 @@ final class SaleController extends Controller
 
         if (!empty($data['due_date']) && !empty($data['sale_date']) && $data['due_date'] < $data['sale_date']) {
             $errors['due_date'] = 'Jatuh tempo tidak boleh sebelum tanggal penjualan.';
+        }
+
+        [, $itemDiscount, ] = Sale::calculateTotals($items, 0.0);
+        $gross = 0.0;
+        foreach ($items as $item) {
+            $gross += (int) $item['qty'] * (float) $item['unit_price'];
+        }
+        if ((float) ($data['discount'] ?? 0) > $gross - $itemDiscount + 0.0001) {
+            $errors['discount'] = 'Diskon invoice melebihi nilai barang setelah diskon item.';
+        }
+
+        $settings = CommissionService::settings();
+        $input = trim((string) ($data['commission_rate_input'] ?? ''));
+        if ($settings['enabled']) {
+            if ($input !== '' && (!is_numeric($input) || (float) $input < 0 || (float) $input > 100)) {
+                $errors['commission_rate'] = 'Persentase komisi harus angka 0–100.';
+            }
+            if ($settings['mode'] === CommissionService::MODE_PER_INVOICE) {
+                $spId = (int) ($data['sales_person_id'] ?? 0);
+                if ($spId <= 0) {
+                    $buyerId = (int) ($data['buyer_id'] ?? 0);
+                    $buyer = $buyerId > 0 ? Buyer::find($buyerId) : null;
+                    $spId = (int) ($buyer['sales_person_id'] ?? 0);
+                }
+                if ($spId <= 0) {
+                    $errors['sales_person_id'] = 'Mode persentase per invoice: pilih sales person agar komisi bisa dihitung.';
+                }
+                if ($input === '' || !is_numeric($input)) {
+                    $errors['commission_rate'] = 'Mode persentase per invoice: persentase komisi wajib diisi.';
+                }
+            } elseif ((int) ($data['sales_person_id'] ?? 0) > 0
+                && SalesPerson::find((int) $data['sales_person_id']) === null) {
+                $errors['sales_person_id'] = 'Sales person tidak ditemukan.';
+            }
         }
         foreach ($items as $item) {
             if (!Database::fetchValue('SELECT COUNT(*) FROM products WHERE id = ?', [(int) $item['product_id']])) {

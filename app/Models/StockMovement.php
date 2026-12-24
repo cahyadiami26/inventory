@@ -37,6 +37,8 @@ final class StockMovement
         return match ($referenceType) {
             'goods_receipt'  => 'Penerimaan (GRN)',
             'delivery_order' => 'Surat Jalan',
+            'purchase_return' => 'Retur ke Supplier',
+            'sale_return'    => 'Retur dari Pembeli',
             'adjustment'     => 'Stock Opname',
             'opening'        => 'Stok Awal',
             'sale'           => 'Penjualan',
@@ -49,6 +51,8 @@ final class StockMovement
         return match ($referenceType) {
             'goods_receipt'  => 'primary',
             'delivery_order' => 'warning',
+            'purchase_return' => 'danger',
+            'sale_return'    => 'secondary',
             'adjustment'     => 'danger',
             default          => 'neutral',
         };
@@ -70,7 +74,7 @@ final class StockMovement
             $conds[] = 'sm.type = ?';
             $params[] = $filters['type'];
         }
-        if (in_array($filters['reference_type'] ?? '', ['goods_receipt', 'delivery_order', 'adjustment', 'opening', 'sale'], true)) {
+        if (in_array($filters['reference_type'] ?? '', ['goods_receipt', 'delivery_order', 'adjustment', 'opening', 'sale', 'purchase_return', 'sale_return'], true)) {
             $conds[] = 'sm.reference_type = ?';
             $params[] = $filters['reference_type'];
         }
