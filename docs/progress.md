@@ -360,6 +360,7 @@ Status legenda: ✅ selesai · 🚧 sedang berjalan · ⏳ belum mulai
 - Seluruh teks aplikasi, dokumentasi, dan data contoh tidak lagi memakai singkatan istilah lama. Istilah resmi: **Penerimaan Barang**.
 - Prefix nomor dokumen berubah dari singkatan lama menjadi **`PB-YYYYMM-XXX`** (`GoodsReceipt::receive()` → `NumberSequence::next('PB', …)`, seed installer ikut memakai `PB`).
 - Route cetak dokumen penerimaan diganti **`print.receipt`**; view HTML lamanya dihapus dan digantikan template PDF `print/pdf/receipt.php`.
+- Migrasi `2026_12_03_istilah_penerimaan.sql` merapikan data lama: nomor penerimaan berprefix lama diganti `PB-` (dilewati otomatis bila bentrok dengan nomor `PB-` yang sudah ada), catatan mutasi ikut disesuaikan, dan sequence lama digabung ke `PB`.
 - Label dashboard, menu, filter status, placeholder pencarian, riwayat PO, kartu stok, laporan, dan pesan flash ikut diperbarui (mis. “Menunggu Penerimaan”, “Daftar Penerimaan”, “Riwayat Penerimaan Barang”).
 - RBAC: tidak ada perubahan permission; `receipts.*` tetap dipakai.
 
