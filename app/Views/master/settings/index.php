@@ -83,6 +83,7 @@ $val = static function (string $key, mixed $default = '') use ($old, $settings):
             'accrual'     => ['Saat invoice', 'Rate × nilai netto invoice, diakui saat invoice terbit.'],
             'on_paid'     => ['Saat lunas', 'Rate × nilai netto, baru muncul setelah invoice lunas.'],
             'per_invoice' => ['Persentase per invoice', 'Rate wajib diisi di setiap invoice, dihitung dari pembayaran.'],
+            'per_invoice_fixed' => ['Nominal per invoice', 'Nominal Rp tetap per invoice (bukan persentase), diakui saat invoice terbit; bisa nominal global atau input manual di invoice.'],
         ];
         $currentMode = (string) ($settings['commission_mode'] ?? 'cash');
         foreach ($modes as $key => [$label, $desc]): ?>
@@ -98,11 +99,17 @@ $val = static function (string $key, mixed $default = '') use ($old, $settings):
       <?= form_error($errors, 'commission_mode') ?>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-gutter-md">
       <div>
         <label class="label-base" for="commission_rate_default">Persentase Default (%)</label>
         <input class="input-base" type="number" min="0" max="100" step="0.01" id="commission_rate_default" name="commission_rate_default" value="<?= $val('commission_rate_default', '2.00') ?>">
         <?= form_error($errors, 'commission_rate_default') ?>
+      </div>
+      <div>
+        <label class="label-base" for="commission_fixed_default">Nominal Default / Invoice (Rp)</label>
+        <input class="input-base" type="number" min="0" step="1" id="commission_fixed_default" name="commission_fixed_default" value="<?= $val('commission_fixed_default', '0') ?>">
+        <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Dipakai pada mode <em>Nominal per invoice</em> bila invoice tidak mengisi nominal manual.</p>
+        <?= form_error($errors, 'commission_fixed_default') ?>
       </div>
       <div>
         <label class="label-base" for="commission_round_to">Pembulatan Komisi (Rp)</label>
@@ -145,7 +152,7 @@ $val = static function (string $key, mixed $default = '') use ($old, $settings):
     </div>
 
     <p class="font-body text-body-sm text-light-on-surface-variant bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-sm">
-      Perubahan berlaku untuk invoice baru; invoice lama memakai nilai yang tersimpan saat dibuat. Untuk mode <em>Persentase per invoice</em>, kolom Komisi (%) di form invoice wajib diisi.
+      Perubahan berlaku untuk invoice baru; invoice lama memakai nilai yang tersimpan saat dibuat. Untuk mode <em>Persentase per invoice</em>, kolom Komisi (%) di form invoice wajib diisi; untuk mode <em>Nominal per invoice</em>, isi nominal global di atas atau nominal manual di form invoice (kosong = pakai nominal global).
     </p>
 
     <div class="flex justify-end">

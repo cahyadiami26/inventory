@@ -316,8 +316,12 @@ foreach ($items as $it) {
         <?php else: ?>
           <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Sales</span><span class="text-light-on-surface"><?= e($sale['sales_person_name'] ?? '-') ?> (<?= e($sale['sales_person_code'] ?? '-') ?>)</span></div>
           <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Mode</span><span class="text-light-on-surface"><?= e(\App\Services\CommissionService::modeLabel($sale['commission_mode'] ?? $commission['mode'])) ?></span></div>
-          <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Rate</span><span class="text-light-on-surface tabular-nums"><?= num_id($rate, 2) ?>%<?= $sale['commission_source'] === 'invoice' ? ' (khusus)' : '' ?></span></div>
-          <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Dasar (<?= e(\App\Services\CommissionService::baseLabel($sale['commission_base'] ?? ($commission['base'] ?? 'net'))) ?>)</span><span class="tabular-nums"><?= rupiah(\App\Services\CommissionService::baseForSale($sale)) ?></span></div>
+          <?php if (($sale['commission_mode'] ?? '') === \App\Services\CommissionService::MODE_FIXED): ?>
+            <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Nominal</span><span class="text-light-on-surface tabular-nums"><?= rupiah(\App\Services\CommissionService::fixedForSale($sale)) ?><?= $sale['commission_source'] === 'invoice' ? ' (manual)' : ' (global)' ?></span></div>
+          <?php else: ?>
+            <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Rate</span><span class="text-light-on-surface tabular-nums"><?= num_id($rate, 2) ?>%<?= $sale['commission_source'] === 'invoice' ? ' (khusus)' : '' ?></span></div>
+            <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Dasar (<?= e(\App\Services\CommissionService::baseLabel($sale['commission_base'] ?? ($commission['base'] ?? 'net'))) ?>)</span><span class="tabular-nums"><?= rupiah(\App\Services\CommissionService::baseForSale($sale)) ?></span></div>
+          <?php endif; ?>
           <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Netto diterima</span><span class="tabular-nums"><?= rupiah($netto) ?></span></div>
           <div class="flex items-center justify-between font-title text-title-md pt-gutter-sm border-t border-light-outline-variant text-light-secondary"><span>Komisi</span><span class="tabular-nums"><?= rupiah($earned) ?></span></div>
           <?php if (($sale['commission_mode'] ?? '') === 'on_paid' && $sale['payment_status'] !== 'paid'): ?>

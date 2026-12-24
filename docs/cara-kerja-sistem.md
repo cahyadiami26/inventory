@@ -185,7 +185,7 @@ total_amount    = subtotal − item_discount − discount
 - Diskon tersimpan per baris (`sale_items.discount`) sehingga **retur** bisa menghitung porsi diskon proporsional per item; totalnya diringkas di `sales.item_discount` & `sales.discount`.
 - Tampil di form invoice (ringkasan Subtotal / Diskon Item / Diskon Invoice / Total), detail invoice, cetak invoice, laporan penjualan/piutang (nilai netto setelah retur), dan CSV.
 
-## 13. Sales Person & Komisi (4 Mode)
+## 13. Sales Person & Komisi (5 Mode)
 
 - Master **Sales Person** (`sales-persons`): kode (`SP-001`), nama, telepon/email, `default_rate` (%), status aktif, opsional terhubung ke akun user. Buyer bisa punya sales person default (`buyers.sales_person_id`); invoice memakai sales person dari buyer bila form tidak memilih.
 - **Waterfall rate** saat invoice dibuat: rate khusus invoice (bila diizinkan) → `sales_persons.default_rate` → `commission_rate_default` di Pengaturan. Semua snapshot disimpan di invoice (`commission_mode`, `commission_rate`, `commission_base`, `commission_source`) sehingga perubahan setting **tidak** mengubah invoice lama.
@@ -197,9 +197,11 @@ total_amount    = subtotal − item_discount − discount
 | `accrual` | netto invoice | saat invoice terbit |
 | `on_paid` | netto invoice | hanya setelah invoice lunas |
 | `per_invoice` | yang sudah dibayar buyer | setiap pembayaran, memakai **rate wajib per invoice** |
+| `per_invoice_fixed` | **nominal Rp tetap per invoice** (bukan persentase) | saat invoice terbit, tidak tergantung pembayaran |
 
 - `netto = total_amount − return_amount`; `commission_base` (`net`/`gross`) menentukan apakah nilai dasar memakai netto setelah diskon & retur atau bruto. Komisi dibulatkan sesuai `commission_round_to` (0/1/100/500/1000).
-- **Pengaturan komisi** (7 key): `commission_enabled`, `commission_mode`, `commission_rate_default`, `commission_base`, `commission_round_to`, `commission_allow_invoice_override`, `commission_min_payout` — bisa diubah tanpa mengubah kode.
+- **Mode nominal per invoice** memakai nominal global `commission_fixed_default`; bila `commission_allow_invoice_override` aktif, form invoice menampilkan kolom **Komisi Nominal Invoice (Rp)** yang boleh diisi manual (kosong = nominal global). Snapshot nominal disimpan di `sales.commission_fixed` dan komisi langsung diakui penuh saat invoice terbit (tidak menunggu pembayaran, tidak dikurangi retur). Nominal 0 berarti tanpa komisi; pembulatan `commission_round_to` tetap berlaku.
+- **Pengaturan komisi** (8 key): `commission_enabled`, `commission_mode`, `commission_rate_default`, `commission_fixed_default`, `commission_base`, `commission_round_to`, `commission_allow_invoice_override`, `commission_min_payout` — bisa diubah tanpa mengubah kode.
 - `CommissionService` menyediakan `recap()` (rekap per sales), `detail()` (rincian invoice), `earnedForSale()`, `baseForSale()`, `netTotal()`. Laporan **Komisi Sales** (`reports&tab=commissions`, CSV `reports.export?tab=commissions`) memakai service yang sama dengan blok komisi di detail invoice.
 
 ## 14. Keamanan Singkat

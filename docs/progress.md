@@ -285,3 +285,30 @@ Status legenda: ✅ selesai · 🚧 sedang berjalan · ⏳ belum mulai
 ### Catatan
 - Payout komisi ke kas, target/tier sales, dan approval retur **belum** dikerjakan (Batch 9 opsional).
 - `commission_min_payout` tersimpan & tampil di ringkasan laporan, tetapi belum memblokir payout (karena modul payout belum ada).
+
+## Batch 8b — Mode Komisi Nominal per Invoice ✅
+
+**Tanggal:** 2026-12-17
+
+### Hasil
+- **Mode ke-5 `per_invoice_fixed`** (*Nominal per invoice*): komisi berupa **nominal Rp tetap per invoice**, bukan persentase. Nilai diambil dari **nominal global di Pengaturan** (`commission_fixed_default`) atau **input manual di form invoice** bila override diizinkan; input kosong berarti memakai nominal global.
+- **Snapshot baru `sales.commission_fixed`** (DECIMAL 15,2) + enum `commission_mode` diperluas. Migrasi baru `database/migrations/2026_12_02_komisi_nominal.sql` (idempoten: `MODIFY` enum, `ADD COLUMN`, insert setting `ON DUPLICATE KEY`), `schema.sql` dan seed installer ikut diperbarui (`commission_fixed_default = 0`).
+- **Aturan hitung:** nominal diakui **penuh saat invoice terbit** (tidak menunggu pembayaran, seperti flat fee per nota), tidak dipengaruhi retur, dan tetap mengikuti pembulatan `commission_round_to`. Nominal 0 = tanpa komisi. `commission_rate` disimpan `NULL` untuk mode ini; `commission_source` bernilai `invoice` (manual) atau `master` (global).
+- **UI Pengaturan:** pilihan mode baru + field **Nominal Default / Invoice (Rp)**; form invoice menampilkan **Komisi Nominal Invoice (Rp)** (placeholder nominal global) saat mode aktif; detail invoice menampilkan baris **Nominal** dengan penanda `(manual)`/`(global)` menggantikan Rate & Dasar.
+- **Laporan Komisi:** rekap menambahkan agregat `fixed` dan kolom **Rate / Nominal** (menampilkan nominal bila baris memakai komisi tetap), rincian invoice menampilkan nominal pada kolom yang sama, ringkasan pengaturan menampilkan **Nominal default**, dan CSV mendapat kolom **Nominal per Invoice** (11 kolom). `avg_rate` tidak dihitung dari baris nominal agar tidak menyesatkan.
+- **Validasi:** nominal manual harus angka ≥ 0 (negatif ditolak dengan pesan `commission_fixed`); mode lain mengabaikan field nominal dan menyimpan `commission_fixed = NULL`.
+
+### Pengujian (PHP 8.3 WASM + MySQL 5.7, database di-reset dari nol)
+- Installer + migrasi baru berhasil pada instalasi bersih (kolom `commission_fixed` ada, setting `commission_fixed_default` terisi `0`); lint AST **112 file PHP → 0 error**.
+- Pengaturan mode `per_invoice_fixed`, nominal global **7.500**, override aktif:
+  - Invoice tanpa nominal manual (sales SP-001) → snapshot `mode=per_invoice_fixed`, `rate=NULL`, `fixed=7.500`, `source=master`, komisi **7.500** meski `unpaid`.
+  - Invoice dengan nominal manual **12.000** (SP-002) → `fixed=12.000`, `source=invoice`, komisi **12.000**.
+  - Nominal manual **−500** → ditolak, kembali ke form dengan error.
+  - Override dinonaktifkan lalu invoice mengirim nominal 99.000 → snapshot tetap **7.500** (`source=master`), input manual diabaikan.
+- **Rekap:** SP-001 `count=3`, `fixed=15.000`, `commission=44.000` (29.000 dari invoice seed + 7.500 + 7.500); SP-002 `fixed=12.000`, `commission=12.000`; total `fixed=27.000`, `commission=56.000`. Kolom **Rate / Nominal** menampilkan nominal, bukan persentase palsu.
+- **Halaman:** settings, form invoice, detail invoice (id 3 & 4), laporan komisi, rincian per sales → **HTTP 200**; CSV header `…;Dasar Komisi;Nominal per Invoice;Rate Efektif (%);Komisi` dengan baris `SP-001;…;15000;3.03;44000`.
+- Setting dikembalikan ke mode `cash` setelah uji agar data contoh tetap konsisten.
+
+### Catatan
+- Mode nominal sengaja **tidak** mengurangi komisi saat retur dan **tidak** menunggu pelunasan — ini definisi flat fee per nota. Bila ingin komisi mengikuti nilai/pembayaran, gunakan empat mode persentase yang sudah ada.
+- Belum ada payout komisi ke kas (Batch 9 opsional); `commission_fixed` hanya snapshot nilai hak sales.

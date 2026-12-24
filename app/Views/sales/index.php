@@ -143,15 +143,26 @@ foreach ($buyers as $b) {
           </select>
           <?= form_error($errors, 'sales_person_id') ?>
         </div>
-        <div>
-          <label class="label-base" for="commission_rate">Komisi Invoice (%)<?= ($commission['mode'] ?? '') === 'per_invoice' ? ' <span class="text-light-error">*</span>' : '' ?></label>
-          <input class="input-base" type="number" min="0" max="100" step="0.01" id="commission_rate" name="commission_rate"
-                 value="<?= e($old['commission_rate'] ?? (isset($editing['commission_rate']) && $editing['commission_rate'] !== null ? (string) (0 + $editing['commission_rate']) : '')) ?>"
-                 placeholder="<?= ($commission['mode'] ?? '') === 'per_invoice' ? 'Wajib diisi' : 'Kosongkan = ikut rate sales' ?>"
-                 data-mode="<?= e($commission['mode'] ?? 'cash') ?>">
-          <?= form_error($errors, 'commission_rate') ?>
-          <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Mode: <?= e(\App\Services\CommissionService::modeLabel($commission['mode'] ?? 'cash')) ?></p>
-        </div>
+        <?php if (($commission['mode'] ?? '') === \App\Services\CommissionService::MODE_FIXED): ?>
+          <div>
+            <label class="label-base" for="commission_fixed">Komisi Nominal Invoice (Rp)</label>
+            <input class="input-base" type="number" min="0" step="1" id="commission_fixed" name="commission_fixed"
+                   value="<?= e($old['commission_fixed'] ?? (isset($editing['commission_fixed']) && $editing['commission_fixed'] !== null ? (string) (0 + $editing['commission_fixed']) : '')) ?>"
+                   placeholder="Kosongkan = Rp <?= num_id($commission['fixed_default'] ?? 0) ?> (global)">
+            <?= form_error($errors, 'commission_fixed') ?>
+            <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Mode: <?= e(\App\Services\CommissionService::modeLabel($commission['mode'] ?? 'cash')) ?> · nominal global <?= rupiah($commission['fixed_default'] ?? 0) ?>. Nominal manual hanya dipakai bila override invoice diizinkan.</p>
+          </div>
+        <?php else: ?>
+          <div>
+            <label class="label-base" for="commission_rate">Komisi Invoice (%)<?= ($commission['mode'] ?? '') === 'per_invoice' ? ' <span class="text-light-error">*</span>' : '' ?></label>
+            <input class="input-base" type="number" min="0" max="100" step="0.01" id="commission_rate" name="commission_rate"
+                   value="<?= e($old['commission_rate'] ?? (isset($editing['commission_rate']) && $editing['commission_rate'] !== null ? (string) (0 + $editing['commission_rate']) : '')) ?>"
+                   placeholder="<?= ($commission['mode'] ?? '') === 'per_invoice' ? 'Wajib diisi' : 'Kosongkan = ikut rate sales' ?>"
+                   data-mode="<?= e($commission['mode'] ?? 'cash') ?>">
+            <?= form_error($errors, 'commission_rate') ?>
+            <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Mode: <?= e(\App\Services\CommissionService::modeLabel($commission['mode'] ?? 'cash')) ?></p>
+          </div>
+        <?php endif; ?>
       <?php endif; ?>
       <div>
         <label class="label-base" for="sale_date">Tanggal Invoice <span class="text-light-error">*</span></label>

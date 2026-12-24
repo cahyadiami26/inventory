@@ -10,13 +10,16 @@ use App\Models\Setting;
 /**
  * Mesin perhitungan komisi sales.
  *
- * Mendukung 4 mode (disimpan di Pengaturan & di-snapshot pada setiap invoice):
- *  - cash        : komisi = rate x nilai yang sudah dibayar buyer
- *  - accrual     : komisi = rate x nilai netto invoice (saat invoice terbit)
- *  - on_paid     : komisi = rate x nilai netto invoice, hanya bila invoice lunas
- *  - per_invoice : rate wajib diisi pada setiap invoice, dihitung seperti cash
+ * Mendukung 5 mode (disimpan di Pengaturan & di-snapshot pada setiap invoice):
+ *  - cash              : komisi = rate x nilai yang sudah dibayar buyer
+ *  - accrual           : komisi = rate x nilai netto invoice (saat invoice terbit)
+ *  - on_paid           : komisi = rate x nilai netto invoice, hanya bila invoice lunas
+ *  - per_invoice       : rate wajib diisi pada setiap invoice, dihitung seperti cash
+ *  - per_invoice_fixed : nominal (Rp) tetap per invoice, bukan persentase;
+ *                        nilai global di Pengaturan atau input manual per invoice
  *
  * Nilai netto = total_amount - return_amount (retur mengurangi dasar komisi).
+ * Komisi nominal tetap diakui saat invoice terbit dan tidak dikurangi retur.
  */
 final class CommissionService
 {
@@ -24,10 +27,11 @@ final class CommissionService
     public const MODE_ACCRUAL = 'accrual';
     public const MODE_ON_PAID = 'on_paid';
     public const MODE_PER_INVOICE = 'per_invoice';
+    public const MODE_FIXED = 'per_invoice_fixed';
 
-    public const MODES = [self::MODE_CASH, self::MODE_ACCRUAL, self::MODE_ON_PAID, self::MODE_PER_INVOICE];
+    public const MODES = [self::MODE_CASH, self::MODE_ACCRUAL, self::MODE_ON_PAID, self::MODE_PER_INVOICE, self::MODE_FIXED];
 
-    /** @return array{enabled:bool,mode:string,rate_default:float,base:string,round_to:float,allow_override:bool,min_payout:float} */
+    /** @return array{enabled:bool,mode:string,rate_default:float,fixed_default:float,base:string,round_to:float,allow_override:bool,min_payout:float} */
     public static function settings(): array
     {
         $mode = Setting::get('commission_mode', self::MODE_CASH);
@@ -38,6 +42,7 @@ final class CommissionService
             'enabled'        => Setting::get('commission_enabled', '1') === '1',
             'mode'           => $mode,
             'rate_default'   => (float) Setting::get('commission_rate_default', '2'),
+            'fixed_default'  => (float) Setting::get('commission_fixed_default', '0'),
             'base'           => Setting::get('commission_base', 'net') === 'gross' ? 'gross' : 'net',
             'round_to'       => (float) Setting::get('commission_round_to', '0'),
             'allow_override' => Setting::get('commission_allow_invoice_override', '1') === '1',
@@ -57,6 +62,7 @@ final class CommissionService
             self::MODE_ACCRUAL     => 'Saat invoice',
             self::MODE_ON_PAID     => 'Saat lunas',
             self::MODE_PER_INVOICE => 'Persentase per invoice',
+            self::MODE_FIXED       => 'Nominal per invoice',
             default                => '-',
         };
     }
@@ -96,6 +102,25 @@ final class CommissionService
         return ['rate' => $defaultRate, 'source' => 'master'];
     }
 
+    /**
+     * Resolusi nominal komisi tetap (mode per_invoice_fixed).
+     *
+     * Input manual invoice dipakai bila override diizinkan & diisi; jika tidak,
+     * nominal global dari Pengaturan dipakai. Nominal 0 berarti tanpa komisi.
+     *
+     * @return array{amount:float,source:string}
+     */
+    public static function resolveFixed(?float $invoiceFixed, float $defaultFixed, string $mode, bool $allowOverride): array
+    {
+        if ($mode !== self::MODE_FIXED) {
+            return ['amount' => 0.0, 'source' => 'master'];
+        }
+        if ($allowOverride && $invoiceFixed !== null && $invoiceFixed >= 0) {
+            return ['amount' => round((float) $invoiceFixed, 2), 'source' => 'invoice'];
+        }
+        return ['amount' => round(max(0.0, $defaultFixed), 2), 'source' => 'master'];
+    }
+
     /** Nilai netto dokumen (setelah retur) — dasar maksimum komisi. */
     public static function netTotal(array $sale): float
     {
@@ -108,6 +133,9 @@ final class CommissionService
         $net = self::netTotal($sale);
         $paid = min($net, max(0.0, (float) $sale['paid_amount']));
         $mode = $sale['commission_mode'] ?? self::settings()['mode'];
+        if ($mode === self::MODE_FIXED) {
+            return 0.0; // nominal tetap: tidak memakai dasar persentase
+        }
         return match ($mode) {
             self::MODE_ACCRUAL => $net,
             self::MODE_ON_PAID  => ($sale['payment_status'] ?? '') === 'paid' ? $net : 0.0,
@@ -115,9 +143,27 @@ final class CommissionService
         };
     }
 
+    /** Nominal komisi tetap yang tersimpan pada invoice (0 untuk mode persentase). */
+    public static function fixedForSale(array $sale): float
+    {
+        if (($sale['commission_mode'] ?? '') !== self::MODE_FIXED) {
+            return 0.0;
+        }
+        return round(max(0.0, (float) ($sale['commission_fixed'] ?? 0)), 2);
+    }
+
     /** Komisi yang sudah menjadi hak sales untuk satu invoice. */
     public static function earnedForSale(array $sale, ?float $roundTo = null): float
     {
+        $mode = $sale['commission_mode'] ?? self::settings()['mode'];
+        if ($mode === self::MODE_FIXED) {
+            $fixed = (float) ($sale['commission_fixed'] ?? 0);
+            $round = $roundTo ?? self::settings()['round_to'];
+            if ($round > 0) {
+                $fixed = round($fixed / $round) * $round;
+            }
+            return round(max(0.0, $fixed), 2);
+        }
         $rate = (float) ($sale['commission_rate'] ?? 0);
         if ($rate <= 0) {
             return 0.0;
@@ -155,7 +201,7 @@ final class CommissionService
         $invoices = Database::fetchAll(
             "SELECT s.id, s.invoice_no, s.sale_date, s.total_amount, s.item_discount, s.discount,
                     s.return_amount, s.paid_amount, s.payment_status, s.commission_mode,
-                    s.commission_rate, s.commission_base, s.sales_person_id,
+                    s.commission_rate, s.commission_fixed, s.commission_base, s.sales_person_id,
                     sp.code AS sales_person_code, sp.name AS sales_person_name, sp.default_rate,
                     b.name AS buyer_name
              FROM sales s
@@ -168,7 +214,7 @@ final class CommissionService
 
         $roundTo = self::settings()['round_to'];
         $byPerson = [];
-        $totals = ['count' => 0, 'gross' => 0.0, 'returns' => 0.0, 'net' => 0.0, 'paid' => 0.0, 'base' => 0.0, 'commission' => 0.0];
+        $totals = ['count' => 0, 'gross' => 0.0, 'returns' => 0.0, 'net' => 0.0, 'paid' => 0.0, 'base' => 0.0, 'fixed' => 0.0, 'commission' => 0.0];
         foreach ($invoices as $inv) {
             $pid = (int) $inv['sales_person_id'];
             if (!isset($byPerson[$pid])) {
@@ -183,6 +229,7 @@ final class CommissionService
                     'net' => 0.0,
                     'paid' => 0.0,
                     'base' => 0.0,
+                    'fixed' => 0.0,
                     'commission' => 0.0,
                 ];
             }
@@ -196,6 +243,7 @@ final class CommissionService
             $byPerson[$pid]['net'] += $net;
             $byPerson[$pid]['paid'] += min($net, (float) $inv['paid_amount']);
             $byPerson[$pid]['base'] += $base;
+            $byPerson[$pid]['fixed'] += self::fixedForSale($inv);
             $byPerson[$pid]['commission'] += $commission;
 
             $totals['count']++;
@@ -204,12 +252,13 @@ final class CommissionService
             $totals['net'] += $net;
             $totals['paid'] += min($net, (float) $inv['paid_amount']);
             $totals['base'] += $base;
+            $totals['fixed'] += self::fixedForSale($inv);
             $totals['commission'] += $commission;
         }
 
         $rows = array_values($byPerson);
         foreach ($rows as &$row) {
-            $row['avg_rate'] = $row['net'] > 0 ? round($row['commission'] / max(0.0001, $row['base']) * 100, 2) : 0.0;
+            $row['avg_rate'] = $row['base'] > 0 ? round($row['commission'] / $row['base'] * 100, 2) : 0.0;
         }
         unset($row);
         $totals['avg_rate'] = $totals['base'] > 0 ? round($totals['commission'] / $totals['base'] * 100, 2) : 0.0;
@@ -239,7 +288,7 @@ final class CommissionService
         }
         $rows = Database::fetchAll(
             'SELECT s.id, s.invoice_no, s.sale_date, s.total_amount, s.return_amount, s.paid_amount,
-                    s.payment_status, s.commission_mode, s.commission_rate, s.commission_base,
+                    s.payment_status, s.commission_mode, s.commission_rate, s.commission_fixed, s.commission_base,
                     b.name AS buyer_name
              FROM sales s
              JOIN buyers b ON b.id = s.buyer_id
@@ -251,6 +300,7 @@ final class CommissionService
         foreach ($rows as &$row) {
             $row['net_amount'] = self::netTotal($row);
             $row['base_amount'] = self::baseForSale($row);
+            $row['fixed_amount'] = self::fixedForSale($row);
             $row['commission_amount'] = self::earnedForSale($row, $roundTo);
             $row['earned'] = $row['commission_amount'] > 0;
         }

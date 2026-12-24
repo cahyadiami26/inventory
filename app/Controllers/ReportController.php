@@ -328,7 +328,7 @@ final class ReportController extends Controller
     /** @return array{0:array<int,string>,1:array<int,array<int,mixed>>} */
     private function csvCommissions(array $rows): array
     {
-        $headers = ['Kode Sales', 'Nama Sales', 'Jumlah Invoice', 'Omzet Bruto', 'Retur', 'Omzet Netto', 'Terbayar', 'Dasar Komisi', 'Rate Efektif (%)', 'Komisi'];
+        $headers = ['Kode Sales', 'Nama Sales', 'Jumlah Invoice', 'Omzet Bruto', 'Retur', 'Omzet Netto', 'Terbayar', 'Dasar Komisi', 'Nominal per Invoice', 'Rate Efektif (%)', 'Komisi'];
         $out = [];
         foreach ($rows as $r) {
             $out[] = [
@@ -340,6 +340,7 @@ final class ReportController extends Controller
                 (float) $r['net'],
                 (float) $r['paid'],
                 (float) $r['base'],
+                (float) ($r['fixed'] ?? 0),
                 (float) $r['avg_rate'],
                 (float) $r['commission'],
             ];

@@ -118,6 +118,7 @@ final class Sale
                 'sales_person_id'    => (int) ($data['sales_person_id'] ?? 0) > 0 ? (int) $data['sales_person_id'] : null,
                 'commission_mode'    => $data['commission_mode'] ?? null,
                 'commission_rate'    => isset($data['commission_rate']) ? (float) $data['commission_rate'] : null,
+                'commission_fixed'   => isset($data['commission_fixed']) ? (float) $data['commission_fixed'] : null,
                 'commission_base'    => ($data['commission_base'] ?? 'net') === 'gross' ? 'gross' : 'net',
                 'commission_source'  => $data['commission_source'] ?? null,
                 'notes'              => $data['notes'] !== '' ? $data['notes'] : null,
@@ -183,6 +184,7 @@ final class Sale
                 $update['sales_person_id'] = (int) ($data['sales_person_id'] ?? 0) > 0 ? (int) $data['sales_person_id'] : null;
                 $update['commission_mode'] = $data['commission_mode'] ?? null;
                 $update['commission_rate'] = isset($data['commission_rate']) ? (float) $data['commission_rate'] : null;
+                $update['commission_fixed'] = isset($data['commission_fixed']) ? (float) $data['commission_fixed'] : null;
                 $update['commission_base'] = ($data['commission_base'] ?? 'net') === 'gross' ? 'gross' : 'net';
                 $update['commission_source'] = $data['commission_source'] ?? null;
             }

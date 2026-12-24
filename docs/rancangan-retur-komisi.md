@@ -189,7 +189,8 @@ CREATE TABLE sale_return_items (
 ALTER TABLE purchases ADD COLUMN return_amount DECIMAL(15,2) NOT NULL DEFAULT 0 AFTER total_amount;
 ALTER TABLE sales     ADD COLUMN return_amount DECIMAL(15,2) NOT NULL DEFAULT 0 AFTER total_amount;
 ALTER TABLE sales     ADD COLUMN sales_person_id BIGINT UNSIGNED NULL AFTER buyer_id;
-ALTER TABLE sales     ADD COLUMN commission_mode ENUM('cash','accrual','on_paid','per_invoice') NULL AFTER sales_person_id;
+ALTER TABLE sales     ADD COLUMN commission_mode ENUM('cash','accrual','on_paid','per_invoice','per_invoice_fixed') NULL AFTER sales_person_id;
+ALTER TABLE sales     ADD COLUMN commission_fixed DECIMAL(15,2) NULL AFTER commission_rate; -- snapshot nominal (mode per_invoice_fixed)
 ALTER TABLE sales     ADD COLUMN commission_rate DECIMAL(5,2) NULL AFTER commission_mode;      -- snapshot rate (%)
 ALTER TABLE sales     ADD COLUMN commission_base ENUM('net','gross') NOT NULL DEFAULT 'net' AFTER commission_rate;
 ALTER TABLE sales     ADD COLUMN commission_source ENUM('master','invoice','migration') NULL AFTER commission_base;
@@ -200,7 +201,7 @@ ALTER TABLE stock_movements MODIFY reference_type
 
 > Catatan: `install.php` saat ini hanya `CREATE TABLE IF NOT EXISTS`. Untuk kolom/enum baru saya sarankan menambahkan folder `database/migrations/` + runner kecil yang dijalankan installer (idempoten: cek `information_schema`), supaya instalasi lama tidak perlu drop database.
 
-> **Status implementasi (2026-12-17):** §2–§5, Batch 7b (diskon item) dan §6 (komisi 4 mode) sudah diimplementasikan. Nama field form diskon global adalah `invoice_discount` (kolom DB tetap `sales.discount`) agar tidak bentrok dengan array `discount[]` per item. Porsi diskon **item** ikut dialokasikan proporsional per unit yang diretur, di samping porsi diskon global; alokasi memakai nilai baris setelah diskon item. Detail bukti uji ada di `docs/progress.md` Batch 7/7b/8.
+> **Status implementasi (2026-12-17):** §2–§5, Batch 7b (diskon item) dan §6 (komisi 4 mode) sudah diimplementasikan, ditambah **mode ke-5 `per_invoice_fixed`** (komisi nominal Rp per invoice: global dari Pengaturan atau manual di invoice, snapshot di `sales.commission_fixed`). Nama field form diskon global adalah `invoice_discount` (kolom DB tetap `sales.discount`) agar tidak bentrok dengan array `discount[]` per item. Porsi diskon **item** ikut dialokasikan proporsional per unit yang diretur, di samping porsi diskon global; alokasi memakai nilai baris setelah diskon item. Detail bukti uji ada di `docs/progress.md` Batch 7/7b/8.
 
 ### 4.1 Validasi & rumus inti (dipakai bersama)
 
@@ -245,7 +246,7 @@ Tabel `sales_persons`: `code` (SP-001), `name`, `phone`, `email`, `user_id` (ops
 
 ### 6.2 Dasar perhitungan (ini yang paling sering jadi pertanyaan)
 
-Empat mode yang didukung (semuanya bisa dipilih di Pengaturan, §6.6):
+Lima mode yang didukung (semuanya bisa dipilih di Pengaturan, §6.6):
 
 | Mode (`commission_mode`) | Rate dari | Dasar nilai | Kapan diakui | Kelebihan | Kekurangan |
 |---|---|---|---|---|---|
@@ -253,6 +254,7 @@ Empat mode yang didukung (semuanya bisa dipilih di Pengaturan, §6.6):
 | **`accrual` — Saat invoice** | sales person → global | total invoice netto (setelah diskon) | saat invoice terbit | sederhana, sales langsung lihat hasil | komisi bisa dibayar untuk tagihan tak tertagih |
 | **`on_paid` — Saat lunas** | sales person → global | invoice netto | saat invoice lunas | komisi penuh di akhir, aman | sales menunggu lama, tidak cocok untuk DP |
 | **`per_invoice` — Persentase per invoice** | **wajib dari masing-masing invoice** | nilai **netto invoice** (setelah diskon & retur) | mengikuti pembayaran (cash basis) | tiap deal bisa beda rate tanpa mengubah master sales; tetap aman terhadap piutang macet | admin harus mengisi rate di setiap invoice |
+| **`per_invoice_fixed` — Nominal per invoice** | **nominal Rp** dari Pengaturan (global) atau input manual invoice | **nominal tetap** (bukan persentase) | saat invoice terbit | sederhana untuk komisi flat/bonus per nota; tidak perlu menghitung persen | nominal tetap bisa terasa mahal untuk nota kecil; tidak otomatis menyesuaikan retur |
 
 **Kapan memakai `per_invoice`?** Saat persentase komisi **dinegosiasikan per transaksi** — mis. grosir besar 1,5%, retail 3%, atau bonus khusus untuk satu invoice — sehingga tidak perlu membuat banyak sales person hanya demi beda rate. Pada mode ini kolom **Komisi (%)** di form invoice **wajib diisi** (0–100, 2 desimal) dan tidak lagi memakai rate sales person/global sebagai nilai final (hanya sebagai *saran* isian awal).
 
@@ -371,11 +373,12 @@ Halaman **Pengaturan** (`settings`) saat ini sudah memakai tabel `settings` key�
 | Key | Label di UI | Tipe / nilai | Default | Fungsi |
 |---|---|---|---|---|
 | `commission_enabled` | Aktifkan modul komisi | `1` / `0` | `1` | Master switch; jika 0, menu & perhitungan komisi disembunyikan |
-| `commission_mode` | Dasar perhitungan | `cash` \| `accrual` \| `on_paid` \| `per_invoice` | `cash` | Cash basis / saat invoice terbit / saat lunas / **persentase per invoice** |
+| `commission_mode` | Dasar perhitungan | `cash` \| `accrual` \| `on_paid` \| `per_invoice` \| `per_invoice_fixed` | `cash` | Cash basis / saat invoice terbit / saat lunas / persentase per invoice / **nominal per invoice** |
 | `commission_rate_default` | Persentase komisi default | desimal 0–100 (%) | `2.00` | Dipakai bila sales person & invoice tidak punya rate sendiri |
+| `commission_fixed_default` | Nominal komisi default per invoice | rupiah (≥ 0) | `0` | Dipakai pada mode `per_invoice_fixed` bila invoice tidak mengisi nominal manual |
 | `commission_base` | Dasar nilai | `net` \| `gross` | `net` | `net` = setelah diskon & retur (disarankan); `gross` = subtotal sebelum diskon |
 | `commission_round_to` | Pembulatan komisi | `0` / `1` / `100` / `500` / `1000` (Rp) | `0` | Memudahkan payout tunai, mis. bulatkan ke Rp 100 |
-| `commission_allow_invoice_override` | Izinkan rate per invoice | `1` / `0` | `1` | Menampilkan kolom "Komisi (%)" di form invoice; **otomatis dianggap aktif & wajib** saat mode `per_invoice` |
+| `commission_allow_invoice_override` | Izinkan rate/nominal per invoice | `1` / `0` | `1` | Menampilkan kolom "Komisi (%)" / "Komisi Nominal (Rp)" di form invoice; **otomatis dianggap aktif & wajib** saat mode `per_invoice` |
 | `commission_min_payout` | Minimum payout | rupiah | `0` | Payout di bawah nilai ini ditahan ke periode berikutnya |
 
 **Urutan prioritas rate (waterfall)** — yang pertama terisi dipakai:

@@ -25,6 +25,7 @@ final class SettingsController extends Controller
             'commission_enabled' => '1',
             'commission_mode' => 'cash',
             'commission_rate_default' => '2.00',
+            'commission_fixed_default' => '0',
             'commission_base' => 'net',
             'commission_round_to' => '0',
             'commission_allow_invoice_override' => '1',
@@ -51,6 +52,7 @@ final class SettingsController extends Controller
             'commission_enabled' => $request->bool('commission_enabled') ? '1' : '0',
             'commission_mode' => $request->str('commission_mode', 'cash'),
             'commission_rate_default' => $request->str('commission_rate_default', '2'),
+            'commission_fixed_default' => trim($request->str('commission_fixed_default', '0')) === '' ? '0' : $request->str('commission_fixed_default'),
             'commission_base' => $request->str('commission_base', 'net'),
             'commission_round_to' => $request->str('commission_round_to', '0'),
             'commission_allow_invoice_override' => $request->bool('commission_allow_invoice_override') ? '1' : '0',
@@ -61,11 +63,14 @@ final class SettingsController extends Controller
             'company_address' => 'max:500',
             'company_phone'   => 'max:50',
             'company_email'   => 'email|max:100',
-            'commission_mode' => 'required|in:cash,accrual,on_paid,per_invoice',
+            'commission_mode' => 'required|in:cash,accrual,on_paid,per_invoice,per_invoice_fixed',
             'commission_base' => 'required|in:net,gross',
         ]);
         if (!is_numeric($data['commission_rate_default']) || (float) $data['commission_rate_default'] < 0 || (float) $data['commission_rate_default'] > 100) {
             $errors['commission_rate_default'] = 'Persentase default harus angka 0–100.';
+        }
+        if (!is_numeric($data['commission_fixed_default']) || (float) $data['commission_fixed_default'] < 0) {
+            $errors['commission_fixed_default'] = 'Nominal komisi default tidak valid.';
         }
         if (!is_numeric($data['commission_round_to']) || (float) $data['commission_round_to'] < 0) {
             $errors['commission_round_to'] = 'Pembulatan tidak valid.';

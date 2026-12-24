@@ -493,7 +493,7 @@ $backQuery = array_filter(array_merge(['tab' => $tab], $exportQuery), static fn 
             <th class="text-right">Netto</th>
             <th class="text-right">Dibayar</th>
             <th class="text-right">Dasar</th>
-            <th class="text-right">Rata² Rate</th>
+            <th class="text-right">Rate / Nominal</th>
             <th class="text-right">Komisi</th>
           </tr>
         </thead>
@@ -509,7 +509,7 @@ $backQuery = array_filter(array_merge(['tab' => $tab], $exportQuery), static fn 
               <td class="text-right tabular-nums"><?= rupiah($r['net']) ?></td>
               <td class="text-right tabular-nums text-light-secondary"><?= rupiah($r['paid']) ?></td>
               <td class="text-right tabular-nums"><?= rupiah($r['base']) ?></td>
-              <td class="text-right tabular-nums"><?= num_id($r['avg_rate'], 2) ?>%</td>
+              <td class="text-right tabular-nums"><?= ($r['fixed'] ?? 0) <= 0 && $r['base'] > 0 ? num_id($r['avg_rate'], 2) . '%' : (($r['fixed'] ?? 0) > 0 ? rupiah($r['fixed']) : '-') ?></td>
               <td class="text-right tabular-nums font-label text-light-secondary"><?= rupiah($r['commission']) ?></td>
             </tr>
           <?php endforeach; ?>
@@ -523,7 +523,7 @@ $backQuery = array_filter(array_merge(['tab' => $tab], $exportQuery), static fn 
             <td class="text-right tabular-nums font-label"><?= rupiah($totals['net']) ?></td>
             <td class="text-right tabular-nums font-label"><?= rupiah($totals['paid']) ?></td>
             <td class="text-right tabular-nums font-label"><?= rupiah($totals['base']) ?></td>
-            <td></td>
+            <td class="text-right tabular-nums font-label"><?= ($totals['fixed'] ?? 0) <= 0 && $totals['base'] > 0 ? num_id($totals['avg_rate'], 2) . '%' : (($totals['fixed'] ?? 0) > 0 ? rupiah($totals['fixed']) : '-') ?></td>
             <td class="text-right tabular-nums font-label text-light-secondary"><?= rupiah($totals['commission']) ?></td>
           </tr>
         </tfoot>
@@ -543,7 +543,7 @@ $backQuery = array_filter(array_merge(['tab' => $tab], $exportQuery), static fn 
                 <th class="text-right">Nilai Netto</th>
                 <th class="text-right">Dibayar</th>
                 <th class="text-right">Dasar</th>
-                <th class="text-right">Rate</th>
+                <th class="text-right">Rate / Nominal</th>
                 <th class="text-right">Komisi</th>
               </tr>
             </thead>
@@ -556,7 +556,7 @@ $backQuery = array_filter(array_merge(['tab' => $tab], $exportQuery), static fn 
                   <td class="text-right tabular-nums"><?= rupiah($d['net_amount']) ?></td>
                   <td class="text-right tabular-nums"><?= rupiah($d['paid_amount']) ?></td>
                   <td class="text-right tabular-nums"><?= rupiah($d['base_amount']) ?></td>
-                  <td class="text-right tabular-nums"><?= $d['commission_rate'] !== null ? num_id($d['commission_rate'], 2) . '%' : '-' ?></td>
+                  <td class="text-right tabular-nums"><?= $d['commission_rate'] !== null ? num_id($d['commission_rate'], 2) . '%' : (($d['fixed_amount'] ?? 0) > 0 ? rupiah($d['fixed_amount']) : '-') ?></td>
                   <td class="text-right tabular-nums font-label"><?= rupiah($d['commission_amount']) ?></td>
                 </tr>
               <?php endforeach; ?>
@@ -570,6 +570,7 @@ $backQuery = array_filter(array_merge(['tab' => $tab], $exportQuery), static fn 
       <span>Mode: <strong class="text-light-on-surface"><?= e(\App\Services\CommissionService::modeLabel($commissionSettings['mode'])) ?></strong></span>
       <span>Dasar: <strong class="text-light-on-surface"><?= e(\App\Services\CommissionService::baseLabel($commissionSettings['base'])) ?></strong></span>
       <span>Rate default: <strong class="text-light-on-surface"><?= num_id($commissionSettings['rate_default'], 2) ?>%</strong></span>
+      <span>Nominal default: <strong class="text-light-on-surface"><?= rupiah($commissionSettings['fixed_default'] ?? 0) ?></strong></span>
       <span>Pembulatan: <strong class="text-light-on-surface"><?= (float) $commissionSettings['round_to'] > 0 ? rupiah($commissionSettings['round_to']) : 'tanpa' ?></strong></span>
       <span>Min payout: <strong class="text-light-on-surface"><?= rupiah($commissionSettings['min_payout']) ?></strong></span>
     </div>

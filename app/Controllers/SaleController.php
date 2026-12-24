@@ -67,6 +67,7 @@ final class SaleController extends Controller
                     'price_type' => $editing['price_type'],
                     'sales_person_id' => (string) ($editing['sales_person_id'] ?? ''),
                     'commission_rate' => $editing['commission_rate'] !== null ? (string) (0 + $editing['commission_rate']) : '',
+                    'commission_fixed' => isset($editing['commission_fixed']) && $editing['commission_fixed'] !== null ? (string) (0 + $editing['commission_fixed']) : '',
                     'notes'      => (string) ($editing['notes'] ?? ''),
                     'items'      => $editingItems,
                 ],
@@ -214,6 +215,7 @@ final class SaleController extends Controller
             'price_type' => $request->str('price_type', 'retail'),
             'sales_person_id' => $request->int('sales_person_id'),
             'commission_rate_input' => $request->str('commission_rate'),
+            'commission_fixed_input' => $request->str('commission_fixed'),
             'notes'      => $request->str('notes'),
         ];
     }
@@ -231,6 +233,7 @@ final class SaleController extends Controller
             $data['sales_person_id'] = $salesPersonId > 0 ? $salesPersonId : 0;
             $data['commission_mode'] = null;
             $data['commission_rate'] = null;
+            $data['commission_fixed'] = null;
             $data['commission_base'] = 'net';
             $data['commission_source'] = null;
             return $data;
@@ -244,6 +247,26 @@ final class SaleController extends Controller
         }
 
         $salesPerson = $salesPersonId > 0 ? SalesPerson::find($salesPersonId) : null;
+
+        // Mode nominal tetap: snapshot nominal (input invoice → default global).
+        if ($settings['mode'] === CommissionService::MODE_FIXED) {
+            $fixedInput = trim((string) ($data['commission_fixed_input'] ?? ''));
+            $invoiceFixed = $fixedInput !== '' && is_numeric($fixedInput) ? (float) $fixedInput : null;
+            $fixed = CommissionService::resolveFixed(
+                $invoiceFixed,
+                $settings['fixed_default'],
+                $settings['mode'],
+                $settings['allow_override']
+            );
+            $data['sales_person_id'] = $salesPersonId > 0 ? $salesPersonId : 0;
+            $data['commission_mode'] = $settings['mode'];
+            $data['commission_rate'] = null;
+            $data['commission_fixed'] = $salesPersonId > 0 ? $fixed['amount'] : 0.0;
+            $data['commission_base'] = $settings['base'];
+            $data['commission_source'] = $salesPersonId > 0 ? $fixed['source'] : null;
+            return $data;
+        }
+
         $input = trim((string) ($data['commission_rate_input'] ?? ''));
         $invoiceRate = $input !== '' && is_numeric($input) ? (float) $input : null;
 
@@ -258,6 +281,7 @@ final class SaleController extends Controller
         $data['sales_person_id'] = $salesPersonId > 0 ? $salesPersonId : 0;
         $data['commission_mode'] = $settings['mode'];
         $data['commission_rate'] = $resolved['rate'];
+        $data['commission_fixed'] = null;
         $data['commission_base'] = $settings['base'];
         $data['commission_source'] = $salesPersonId > 0 ? $resolved['source'] : null;
         if ($salesPersonId <= 0) {
@@ -352,7 +376,13 @@ final class SaleController extends Controller
 
         $settings = CommissionService::settings();
         $input = trim((string) ($data['commission_rate_input'] ?? ''));
+        $fixedInput = trim((string) ($data['commission_fixed_input'] ?? ''));
         if ($settings['enabled']) {
+            if ($settings['mode'] === CommissionService::MODE_FIXED
+                && $fixedInput !== ''
+                && (!is_numeric($fixedInput) || (float) $fixedInput < 0)) {
+                $errors['commission_fixed'] = 'Nominal komisi harus angka 0 atau lebih.';
+            }
             if ($input !== '' && (!is_numeric($input) || (float) $input < 0 || (float) $input > 100)) {
                 $errors['commission_rate'] = 'Persentase komisi harus angka 0–100.';
             }

@@ -342,6 +342,7 @@ function installer_seed(PDO $pdo): array
             ('commission_enabled', '1'),
             ('commission_mode', 'cash'),
             ('commission_rate_default', '2.00'),
+            ('commission_fixed_default', '0'),
             ('commission_base', 'net'),
             ('commission_round_to', '0'),
             ('commission_allow_invoice_override', '1'),
