@@ -70,9 +70,16 @@ Sistem inventory dan penjualan untuk usaha retail & grosir, dibangun dengan **PH
 ### Troubleshooting instalasi
 
 - **`SQLSTATE[HY000]: General error: 1005 Can't create table ... (errno: 121 "Duplicate key on write or update")`**
-  Terjadi bila database tujuan masih menyimpan objek yatim dari percobaan instalasi/migrasi sebelumnya — biasanya tabel temporer `#sql-...` sisa `ALTER TABLE` yang terputus, atau constraint FK dengan nama yang sama (`fk_buyers_sales_person`, `fk_sales_sales_person`, …) masih menempel di tabel lain. InnoDB mewajibkan nama constraint FK unik per database.
-  Installer versi terbaru **membersihkan objek tersebut otomatis** sebelum menjalankan `schema.sql` (dan mencoba ulang sekali bila masih bentrok). Cukup **jalankan ulang installer** — data yang sudah ada tidak dihapus.
-  Jika masih gagal (mis. objek tidak terlihat di `information_schema`), periksa manual:
+  Penyebab: database tujuan masih menyimpan objek yatim dari percobaan instalasi/migrasi sebelumnya — tabel temporer `#sql-...` sisa `ALTER TABLE` yang terputus, atau nama constraint FK lama yang bentrok. InnoDB mewajibkan nama constraint FK unik per database.
+  Mulai versi ini akar masalahnya dihilangkan: `database/schema.sql` **tidak lagi memakai nama constraint FK literal** (MySQL memberi nama otomatis), dan FK `sales_person_id` pada `buyers`/`sales` ditambahkan oleh migrasi dengan nama unik ber-timestamp. Installer juga tetap membersihkan sisa tabel `#sql-*`/FK lama lalu mencoba ulang sekali.
+  Cukup **jalankan ulang installer** — data yang sudah ada tidak dihapus. Bila DB sebelumnya sempat "kotor", installer kini tetap berhasil tanpa perlu drop database.
+  Bila masih gagal (mis. sisa file tablespace yatim yang tidak terlihat di `information_schema` sehingga `DROP TABLE` melaporkan `Unknown table`), opsi tercepat adalah memakai database baru yang kosong:
+  ```bash
+  # buat DB baru, lalu set DB_NAME di .env
+  mysql -u root -e "CREATE DATABASE stokflow2 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+  # .env: DB_NAME=stokflow2  → buka /install.php (atau php database/install.php)
+  ```
+  Pemeriksaan manual bila perlu:
   ```sql
   USE stokflow;
   SHOW TABLES LIKE '#sql-%';                       -- hapus sisa tabel temporer
@@ -80,9 +87,7 @@ Sistem inventory dan penjualan untuk usaha retail & grosir, dibangun dengan **PH
   SELECT TABLE_NAME, CONSTRAINT_NAME
     FROM information_schema.TABLE_CONSTRAINTS
    WHERE CONSTRAINT_SCHEMA = 'stokflow' AND CONSTRAINT_TYPE = 'FOREIGN KEY';
-  ALTER TABLE nama_tabel_lain DROP FOREIGN KEY fk_buyers_sales_person;
   ```
-  atau buat database baru yang masih kosong lalu jalankan installer kembali.
 - Instalasi aman dijalankan berulang: objek yang sudah ada dilewati, tidak menghapus data.
 
 ### Menjalankan dengan PHP built-in server (development)

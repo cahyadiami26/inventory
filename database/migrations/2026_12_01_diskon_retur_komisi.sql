@@ -25,8 +25,35 @@ ALTER TABLE `sales` ADD COLUMN `commission_source` ENUM('master','invoice','migr
 ALTER TABLE `buyers` ADD KEY `idx_buyers_sales_person` (`sales_person_id`);
 ALTER TABLE `sales` ADD KEY `idx_sales_sales_person` (`sales_person_id`);
 
-ALTER TABLE `buyers` ADD CONSTRAINT `fk_buyers_sales_person` FOREIGN KEY (`sales_person_id`) REFERENCES `sales_persons` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-ALTER TABLE `sales` ADD CONSTRAINT `fk_sales_sales_person` FOREIGN KEY (`sales_person_id`) REFERENCES `sales_persons` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+-- FK sales_person pada buyers/sales ditambahkan di sini (bukan di schema.sql)
+-- dengan nama unik berbasis timestamp, agar tidak bentrok dengan nama constraint
+-- yatim dari percobaan instalasi sebelumnya (MySQL errno 121 / error 1022).
+-- Guard: hanya ditambahkan bila kolom belum punya FK ke tabel induk.
+SET @fk_buyers_exists := (
+  SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'buyers'
+     AND COLUMN_NAME = 'sales_person_id' AND REFERENCED_TABLE_NAME = 'sales_persons'
+);
+SET @sql_fk_buyers := IF(@fk_buyers_exists = 0,
+  CONCAT('ALTER TABLE `buyers` ADD CONSTRAINT `fk_buyers_sales_person_', UNIX_TIMESTAMP(),
+         '` FOREIGN KEY (`sales_person_id`) REFERENCES `sales_persons` (`id`) ON DELETE SET NULL ON UPDATE CASCADE'),
+  'DO 0');
+PREPARE stmt_fk_buyers FROM @sql_fk_buyers;
+EXECUTE stmt_fk_buyers;
+DEALLOCATE PREPARE stmt_fk_buyers;
+
+SET @fk_sales_exists := (
+  SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sales'
+     AND COLUMN_NAME = 'sales_person_id' AND REFERENCED_TABLE_NAME = 'sales_persons'
+);
+SET @sql_fk_sales := IF(@fk_sales_exists = 0,
+  CONCAT('ALTER TABLE `sales` ADD CONSTRAINT `fk_sales_sales_person_', UNIX_TIMESTAMP(),
+         '` FOREIGN KEY (`sales_person_id`) REFERENCES `sales_persons` (`id`) ON DELETE SET NULL ON UPDATE CASCADE'),
+  'DO 0');
+PREPARE stmt_fk_sales FROM @sql_fk_sales;
+EXECUTE stmt_fk_sales;
+DEALLOCATE PREPARE stmt_fk_sales;
 
 -- Jenis referensi mutasi stok untuk retur
 ALTER TABLE `stock_movements` MODIFY `reference_type` ENUM('goods_receipt','delivery_order','adjustment','opening','sale','purchase_return','sale_return') NOT NULL DEFAULT 'adjustment';

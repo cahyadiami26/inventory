@@ -326,10 +326,27 @@ Status legenda: ✅ selesai · 🚧 sedang berjalan · ⏳ belum mulai
   1. Menghapus tabel temporer `#sql-%` (dengan `FOREIGN_KEY_CHECKS=0`, aman diulang).
   2. Membaca semua nama constraint FK dari `schema.sql` + `database/migrations/*.sql`, lalu melepas constraint bernama sama yang menempel pada tabel **di luar** daftar tabel yang dibuat schema.
 - `installer_run_sql_file()` kini menangkap error konflik nama FK (errno 121 / 1005 / 1022) → menjalankan pembersihan → **mencoba statement sekali lagi**; error lain tetap dilempar.
-- Tidak ada perubahan skema/aplikasi; perbaikan hanya di jalur instalasi. README mendapat bagian **Troubleshooting instalasi** dengan langkah manual bila objek yatim tidak terdeteksi.
+- Perbaikan tahap ini hanya di jalur instalasi (tanpa perubahan skema). README mendapat bagian **Troubleshooting instalasi** dengan langkah manual bila objek yatim tidak terdeteksi.
 
 ### Pengujian
 - Reproduksi: database berisi `buyers_old` dengan `CONSTRAINT fk_buyers_sales_person` + `buyers` belum ada → `CREATE TABLE buyers` gagal (`1022` di MySQL 5.7) sebelum perbaikan; setelah perbaikan installer melepas constraint dari `buyers_old`, membuat `buyers` lengkap dengan FK, lalu melanjutkan instalasi.
 - Reproduksi tabel temporer: database berisi `` `#sql-test` `` dengan constraint `fk_buyers_sales_person` → installer menghapus tabel temporer, `buyers` berhasil dibuat, tidak ada sisa `#sql-%`.
 - **Instalasi bersih** pada database kosong → “Instalasi berhasil”; **instalasi ulang** pada database yang sama → “Instalasi berhasil” (idempoten, data lama utuh).
+- Lint AST 113 file PHP → **0 error**.
+
+### Perbaikan lanjutan — akar masalah di level skema
+- Laporan pengguna: error **tetap terjadi** di database `stokflow` walau pembersihan di atas sudah ada. Pembersihan berbasis `information_schema` tidak selalu melihat objek yatim, sehingga pendekatan “deteksi lalu bersihkan” tidak cukup andal.
+- Solusi definitif: **berhenti memakai nama constraint FK literal**.
+  - `database/schema.sql`: seluruh `CONSTRAINT \`fk_*\`` (40 buah) dihapus → FK dinamai otomatis oleh MySQL (`<tabel>_ibfk_N`), sehingga tidak ada nama yang bisa bentrok dengan sisa objek mana pun.
+  - FK `sales_person_id` pada `buyers` dan `sales` dikeluarkan dari `CREATE TABLE` (kolom + index tetap ada) dan kini dibuat oleh migrasi `2026_12_01_diskon_retur_komisi.sql` melalui prepared statement ber-guard `information_schema.KEY_COLUMN_USAGE` dengan nama unik `fk_buyers_sales_person_<UNIX_TIMESTAMP()>` / `fk_sales_sales_person_<UNIX_TIMESTAMP()>`.
+  - `installer_apply_migrations()` menoleransi kegagalan penambahan FK karena konflik nama (`installer_is_fk_name_conflict`) agar migrasi tidak menggagalkan instalasi; FK dapat disusulkan pada run berikutnya tanpa efek samping (fitur `sales_person_id` opsional).
+  - Retry `CREATE TABLE` pada `installer_run_sql_file()` kini menjalankan `DROP TABLE IF EXISTS <tabel>` (dengan `FOREIGN_KEY_CHECKS=0`) sebelum percobaan kedua, menangani kasus tabel yatim yang tidak terdeteksi.
+  - Bila konflik tetap muncul, halaman installer menampilkan **petunjuk** (jalankan ulang / pakai database baru) alih-alih hanya pesan SQL mentah.
+- README diperbarui: penjelasan akar masalah baru, langkah cepat memakai database kosong, dan pemeriksaan manual.
+
+### Pengujian lanjutan
+- Database bersih (`stokflow_test` di-drop lebih dulu) → **“Instalasi berhasil”**; FK hasil: `buyers` = `fk_buyers_sales_person_<ts>`, `sales` = `fk_sales_sales_person_<ts>` + `sales_ibfk_1/2`.
+- Instalasi ulang pada DB yang sama (tanpa drop) → **“Instalasi berhasil”**, idempoten.
+- DB “kotor” (`sim_install` berisi `junk_child` dengan `CONSTRAINT fk_buyers_sales_person`) → **“Instalasi berhasil”** tanpa intervensi manual.
+- Regresi HTTP (`flow.mjs`): **15/15 PASS** (termasuk CSV retur & komisi; sebelumnya 2 FAIL karena marker uji memakai nama kolom internal `return_no`/`commission`, padahal CSV memakai header `No. Retur`/`Komisi` — marker diperbaiki di harness).
 - Lint AST 113 file PHP → **0 error**.

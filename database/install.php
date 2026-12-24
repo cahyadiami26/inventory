@@ -173,6 +173,19 @@ function installer_run_sql_file(PDO $pdo, string $file): void
             }
             // Nama constraint FK bentrok dengan objek yatim — bersihkan lalu coba sekali lagi.
             installer_cleanup_orphans($pdo);
+            // Bila statement membuat tabel baru, buang sisa dictionary/tablespace
+            // dengan nama sama (CREATE TABLE atomik: tabel belum terbentuk saat gagal).
+            if (preg_match('/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`([^`]+)`/i', $stmt, $m) === 1) {
+                $table = '`' . str_replace('`', '``', $m[1]) . '`';
+                try {
+                    $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+                    $pdo->exec('DROP TABLE IF EXISTS ' . $table);
+                } catch (Throwable $dropError) {
+                    // Biarkan percobaan ulang di bawah menampilkan error aslinya.
+                } finally {
+                    $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+                }
+            }
             $pdo->exec($stmt);
         }
     }
@@ -224,7 +237,10 @@ function installer_apply_migrations(PDO $pdo): array
                     || str_contains($message, 'already exists')
                     // MySQL 5.7 melaporkan FK yang sudah ada sebagai error 1022
                     // ("duplicate key in table '#sql-...'") saat ADD CONSTRAINT.
-                    || (str_contains($message, '1022') && preg_match('/ADD\s+CONSTRAINT/i', $stmt) === 1);
+                    || (str_contains($message, '1022') && preg_match('/ADD\s+CONSTRAINT/i', $stmt) === 1)
+                    // Konflik nama FK (errno 121 / 1005) tidak boleh menggagalkan
+                    // seluruh instalasi — FK bisa ditambahkan pada percobaan berikutnya.
+                    || installer_is_fk_name_conflict($e);
                 if (!$ignorable) {
                     throw $e;
                 }
@@ -516,6 +532,11 @@ if ($isCli || ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $done = true;
     } catch (\Throwable $e) {
         $errors[] = $e->getMessage();
+        if (installer_is_fk_name_conflict($e)) {
+            $errors[] = 'Petunjuk: nama constraint/tablespace tabel masih tersisa di database. '
+                . 'Jalankan ulang installer (pembersihan otomatis), atau gunakan database baru yang kosong '
+                . '(mis. DB_NAME=stokflow2 lalu sesuaikan .env). Lihat bagian Troubleshooting di README.';
+        }
     }
 
     if ($isCli) {
