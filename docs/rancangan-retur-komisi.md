@@ -189,6 +189,10 @@ CREATE TABLE sale_return_items (
 ALTER TABLE purchases ADD COLUMN return_amount DECIMAL(15,2) NOT NULL DEFAULT 0 AFTER total_amount;
 ALTER TABLE sales     ADD COLUMN return_amount DECIMAL(15,2) NOT NULL DEFAULT 0 AFTER total_amount;
 ALTER TABLE sales     ADD COLUMN sales_person_id BIGINT UNSIGNED NULL AFTER buyer_id;
+ALTER TABLE sales     ADD COLUMN commission_mode ENUM('cash','accrual','on_paid','per_invoice') NULL AFTER sales_person_id;
+ALTER TABLE sales     ADD COLUMN commission_rate DECIMAL(5,2) NULL AFTER commission_mode;      -- snapshot rate (%)
+ALTER TABLE sales     ADD COLUMN commission_base ENUM('net','gross') NOT NULL DEFAULT 'net' AFTER commission_rate;
+ALTER TABLE sales     ADD COLUMN commission_source ENUM('master','invoice','migration') NULL AFTER commission_base;
 ALTER TABLE stock_movements MODIFY reference_type
   ENUM('goods_receipt','delivery_order','adjustment','opening','sale','purchase_return','sale_return')
   NOT NULL DEFAULT 'adjustment';
@@ -239,15 +243,29 @@ Tabel `sales_persons`: `code` (SP-001), `name`, `phone`, `email`, `user_id` (ops
 
 ### 6.2 Dasar perhitungan (ini yang paling sering jadi pertanyaan)
 
-Tiga model umum:
+Empat mode yang didukung (semuanya bisa dipilih di Pengaturan, §6.6):
 
-| Model | Dasar | Kapan diakui | Kelebihan | Kekurangan |
-|---|---|---|---|---|
-| **A. Accrual invoice** | total invoice netto (setelah diskon) | saat invoice terbit | sederhana, sales langsung lihat hasil | komisi bisa dibayar untuk tagihan yang tak tertagih |
-| **B. Cash basis** *(rekomendasi)* | **nilai yang sudah dibayar** buyer | setiap pembayaran masuk | tidak boncos saat piutang macet, DP langsung dihitung | rekap harus menghitung ulang tiap ada pembayaran |
-| **C. Hybrid** | invoice netto, dibayar setelah lunas | saat lunas | komisi penuh di akhir | sales menunggu lama, tidak cocok untuk DP |
+| Mode (`commission_mode`) | Rate dari | Dasar nilai | Kapan diakui | Kelebihan | Kekurangan |
+|---|---|---|---|---|---|
+| **`cash` — Cash basis** *(default)* | sales person → global | **nilai yang sudah dibayar** buyer | setiap pembayaran masuk | tidak boncos saat piutang macet, DP langsung dihitung | rekap menghitung ulang tiap ada pembayaran |
+| **`accrual` — Saat invoice** | sales person → global | total invoice netto (setelah diskon) | saat invoice terbit | sederhana, sales langsung lihat hasil | komisi bisa dibayar untuk tagihan tak tertagih |
+| **`on_paid` — Saat lunas** | sales person → global | invoice netto | saat invoice lunas | komisi penuh di akhir, aman | sales menunggu lama, tidak cocok untuk DP |
+| **`per_invoice` — Persentase per invoice** | **wajib dari masing-masing invoice** | nilai **netto invoice** (setelah diskon & retur) | mengikuti pembayaran (cash basis) | tiap deal bisa beda rate tanpa mengubah master sales; tetap aman terhadap piutang macet | admin harus mengisi rate di setiap invoice |
 
-Mode ini **dapat dipilih di Pengaturan** (§6.6) — default **B (cash basis)**, tetapi owner bisa mengganti ke accrual atau saat-lunas tanpa mengubah kode. Rumus cash basis:
+**Kapan memakai `per_invoice`?** Saat persentase komisi **dinegosiasikan per transaksi** — mis. grosir besar 1,5%, retail 3%, atau bonus khusus untuk satu invoice — sehingga tidak perlu membuat banyak sales person hanya demi beda rate. Pada mode ini kolom **Komisi (%)** di form invoice **wajib diisi** (0–100, 2 desimal) dan tidak lagi memakai rate sales person/global sebagai nilai final (hanya sebagai *saran* isian awal).
+
+**Rumus per mode** (semua memakai nilai **netto** = `total_amount − return_amount` dan dibatasi agar tidak melebihi netto):
+
+```
+cash         : komisi = paid_amount_neto × rate
+accrual      : komisi = netto × rate
+on_paid      : komisi = netto × rate, hanya bila payment_status = 'paid' (jika belum, 0)
+per_invoice  : komisi = paid_amount_neto × rate_invoice   (rate_invoice wajib, snapshot di invoice)
+```
+
+Untuk mode `per_invoice`, bila owner ingin pengakuan penuh di muka (bukan mengikuti pembayaran), gunakan mode `accrual` — kolom override rate per invoice tetap tersedia di sana. Jadi tidak ada data yang “hilang” saat berganti mode; mode cukup menentukan **kapan** dan **rate mana** yang dipakai, dan setiap invoice menyimpan snapshot-nya sendiri.
+
+Rumus cash basis (berlaku juga untuk `per_invoice`):
 
 ```
 basis_komisi_invoice = (total_amount − return_amount) × (paid_amount / (total_amount − return_amount))
@@ -332,7 +350,17 @@ Invoice INV-202612-001 · Toko Grosir Sejahtera · sales **Budi** (rate 2%):
 | Retur 1 item 300.000 | 2.900.000 | 300.000 | 2.600.000 | 1.450.000 | 1.450.000 | **29.000** |
 | Pelunasan 1.150.000 | 2.900.000 | 300.000 | 2.600.000 | 2.600.000 | 2.600.000 | **52.000** |
 
-Kalau memakai model C (accrual saat lunas), komisi baru muncul di baris terakhir — sales tidak dapat apa-apa saat DP. Itulah alasan rekomendasi B.
+Kalau memakai mode `on_paid` (saat lunas), komisi baru muncul di baris terakhir — sales tidak dapat apa-apa saat DP. Itulah alasan rekomendasi `cash`.
+
+**Contoh mode `per_invoice`** — invoice INV-202612-001 disepakati rate khusus **1,5%** (bukan 2% milik sales Budi), karena harga sudah dipotong:
+
+| Kejadian | Net | Dibayar | Rate invoice | Komisi |
+|---|---|---|---|---|
+| DP 50% | 2.900.000 | 1.450.000 | 1,5% | **21.750** |
+| Retur 300.000 | 2.600.000 | 1.450.000 | 1,5% | **21.750** (basis masih 1.450.000) |
+| Pelunasan 1.150.000 | 2.600.000 | 2.600.000 | 1,5% | **39.000** |
+
+Rate 1,5% hanya berlaku untuk invoice ini; invoice lain milik Budi tetap 2% — tanpa perlu menggandakan master sales person.
 
 ### 6.6 Konfigurasi di Pengaturan aplikasi *(jawaban: ya, bisa)*
 
@@ -341,11 +369,11 @@ Halaman **Pengaturan** (`settings`) saat ini sudah memakai tabel `settings` key�
 | Key | Label di UI | Tipe / nilai | Default | Fungsi |
 |---|---|---|---|---|
 | `commission_enabled` | Aktifkan modul komisi | `1` / `0` | `1` | Master switch; jika 0, menu & perhitungan komisi disembunyikan |
-| `commission_mode` | Dasar perhitungan | `cash` \| `accrual` \| `on_paid` | `cash` | Cash basis (per pembayaran) / saat invoice terbit / saat lunas |
+| `commission_mode` | Dasar perhitungan | `cash` \| `accrual` \| `on_paid` \| `per_invoice` | `cash` | Cash basis / saat invoice terbit / saat lunas / **persentase per invoice** |
 | `commission_rate_default` | Persentase komisi default | desimal 0–100 (%) | `2.00` | Dipakai bila sales person & invoice tidak punya rate sendiri |
 | `commission_base` | Dasar nilai | `net` \| `gross` | `net` | `net` = setelah diskon & retur (disarankan); `gross` = subtotal sebelum diskon |
 | `commission_round_to` | Pembulatan komisi | `0` / `1` / `100` / `500` / `1000` (Rp) | `0` | Memudahkan payout tunai, mis. bulatkan ke Rp 100 |
-| `commission_allow_invoice_override` | Izinkan rate per invoice | `1` / `0` | `1` | Menampilkan kolom "Komisi (%)" di form invoice |
+| `commission_allow_invoice_override` | Izinkan rate per invoice | `1` / `0` | `1` | Menampilkan kolom "Komisi (%)" di form invoice; **otomatis dianggap aktif & wajib** saat mode `per_invoice` |
 | `commission_min_payout` | Minimum payout | rupiah | `0` | Payout di bawah nilai ini ditahan ke periode berikutnya |
 
 **Urutan prioritas rate (waterfall)** — yang pertama terisi dipakai:
@@ -356,12 +384,18 @@ Halaman **Pengaturan** (`settings`) saat ini sudah memakai tabel `settings` key�
 3) commission_rate_default        → rate global di Pengaturan
 ```
 
+Pada mode **`per_invoice`**, langkah 2 & 3 hanya menjadi **nilai saran** saat form invoice dibuka. Saat disimpan:
+- `sales.commission_rate` **wajib** diisi (0–100, 2 desimal) → jika kosong, validasi menolak dengan pesan “Persentase komisi invoice wajib diisi pada mode persentase per invoice.”
+- `sales.commission_source` diset `'invoice'`; rate & mode ikut di-snapshot (`commission_mode='per_invoice'`, `commission_base='net'`).
+- Invoice **wajib punya sales person** (jika modul komisi aktif), karena komisi harus bisa diatribusikan; jika transaksi memang tanpa sales, rate diisi `0`.
+- Rate `0` sah (mis. invoice internal / bonus non-komisi) dan menghasilkan komisi 0 tanpa error.
+
 **"Persentase per invoice"** didukung lewat dua lapis:
 - **Rate default** di Pengaturan (global) dan **rate per sales person** di master.
 - **Kolom override di invoice** (`sales.commission_rate`, kosong = ikut aturan di atas). Contoh: sales A rate 2%, tapi untuk invoice tertentu disepakati 1,5% karena harga sudah dipotong — isi 1,5% di invoice itu saja.
 
 **Snapshot supaya histori tidak berubah** — ini bagian penting:
-- Saat invoice **dibuat**, sistem menyimpan `sales.commission_mode`, `sales.commission_rate`, dan `sales.commission_base` (hasil resolve dari waterfall di atas).
+- Saat invoice **dibuat**, sistem menyimpan `sales.commission_mode`, `sales.commission_rate`, `sales.commission_base`, dan `sales.commission_source` (`master` \| `invoice` \| `migration`) — hasil resolve dari waterfall di atas.
 - Mengubah setting global atau rate sales person **hanya memengaruhi invoice baru**; invoice lama tetap memakai nilai snapshot-nya. Jadi laporan bulan lalu tidak berubah angkanya saat owner menaikkan rate bulan ini.
 - Invoice yang belum ada pembayaran masih boleh diubah rate/mode-nya (mis. salah input); setelah ada pembayaran, nilainya dikunci (koreksi lewat payout berikutnya).
 - `commission_payouts` & item-nya menyimpan snapshot lagi (`rate`, `base_amount`, `commission_amount`) → angka yang sudah dibayar permanen.
@@ -374,12 +408,14 @@ Halaman **Pengaturan** (`settings`) saat ini sudah memakai tabel `settings` key�
 ┌ Komisi Sales ─────────────────────────────────────────────┐
 │ [x] Aktifkan modul komisi                                 │
 │ Dasar perhitungan   (•) Cash basis   ( ) Saat invoice     │
-│                     ( ) Saat lunas                        │
+│                     ( ) Saat lunas   ( ) Persentase per    │
+│                                        invoice             │
 │ Persentase default  [ 2.00 ] %                            │
 │ Dasar nilai         (•) Netto (setelah diskon & retur)    │
 │                     ( ) Bruto (sebelum diskon)            │
 │ Pembulatan          [ Tanpa pembulatan ▾ ]                │
 │ [x] Izinkan rate khusus per invoice                       │
+│     (otomatis wajib bila mode Persentase per invoice)     │
 │ Minimum payout      [ 0 ]                                 │
 │ ℹ Perubahan berlaku untuk invoice baru; invoice lama      │
 │   memakai nilai yang tersimpan saat dibuat.               │
@@ -391,7 +427,7 @@ Perubahan setting dicatat di `activity_logs` (`settings.update`) seperti pengatu
 ### 6.7 Rekapitulasi komisi (yang ditampilkan)
 
 1. **Dashboard Komisi** — kartu: omzet netto periode, komisi terestimasi, sudah dibayar (payout), belum dibayar; grafik tren 6 bulan; top 5 sales.
-2. **Tabel Rekap per Sales per Bulan**: jumlah invoice, omzet bruto, retur, omzet netto, terbayar, dasar komisi, rate efektif, komisi, payout, sisa komisi.
+2. **Tabel Rekap per Sales per Bulan**: jumlah invoice, omzet bruto, retur, omzet netto, terbayar, dasar komisi, **rate efektif** (rata-rata tertimbang — pada mode `per_invoice` ini otomatis mencerminkan campuran rate tiap invoice), komisi, payout, sisa komisi. Drill-down per invoice menampilkan rate & mode yang benar-benar dipakai (snapshot).
 3. **Detail per invoice** (drill-down) dari rekap: nomor invoice, tanggal, buyer, netto, dibayar, dasar, rate, komisi, status payout.
 4. **Slip / Rekap Komisi A4** + **Ekspor CSV** (mengikuti pola `reports.export` Batch 6).
 5. **Filter**: periode (bulan/tahun/rentang/semua), sales person, status payout.
@@ -422,7 +458,7 @@ Menu baru: grup **Transaksi** → *Retur* (satu halaman dengan tab Retur Supplie
 | Batch | Isi | Perkiraan |
 |---|---|---|
 | **7** | Migrasi skema + `PurchaseReturn`/`SaleReturn` model & service, CRUD retur (draft/post/void), integrasi stok & hutang/piutang, kas refund/kredit, Nota Retur A4, laporan Retur, menu & RBAC, dokumen | ± sama dengan Batch 4–5 |
-| **8** | Master Sales Person, assignment di invoice (+ default dari buyer), **blok pengaturan komisi** (mode/rate/dasar/pembulatan/override), snapshot rate per invoice, mesin komisi 3 mode, dashboard & rekap komisi, drill-down, CSV & cetak slip | ± sama dengan Batch 6 |
+| **8** | Master Sales Person, assignment di invoice (+ default dari buyer), **blok pengaturan komisi** (mode/rate/dasar/pembulatan/override), snapshot rate per invoice, mesin komisi **4 mode** (`cash`, `accrual`, `on_paid`, `per_invoice`), dashboard & rekap komisi, drill-down, CSV & cetak slip | ± sama dengan Batch 6 |
 | **9 (opsional)** | Payout komisi ke kas + histori, target/tier, komisi per kategori produk, persetujuan retur (approval), pengaturan rate di halaman Pengaturan | lanjutan |
 
 Setiap batch tetap: lint 0 error, uji HTTP + angka vs DB, docs diperbarui, commit & push.
@@ -433,7 +469,7 @@ Setiap batch tetap: lint 0 error, uji HTTP + angka vs DB, docs diperbarui, commi
 
 | # | Pertanyaan | Rekomendasi saya |
 |---|---|---|
-| 1 | Dasar komisi | **Dapat diatur di Pengaturan**; default **cash basis proporsional**. Mode accrual & saat-lunas tersedia sebagai opsi. |
+| 1 | Dasar komisi | **Dapat diatur di Pengaturan**; default **cash basis proporsional**. Tersedia 4 mode: cash basis, saat invoice, saat lunas, dan **persentase per invoice** (rate wajib diisi tiap invoice). |
 | 2 | Barang retur rusak | **Tidak menambah stok jual**; nilai retur tetap mengurangi tagihan, kerugian terlihat di laporan |
 | 3 | Retur saat dokumen sudah lunas | **Tidak otomatis kas**; pilih *uang kembali* (kas) atau *kredit* (supplier/buyer) |
 | 4 | Pembayaran komisi | Dibuat di **Batch 9** (draft/payout + kas keluar), Batch 8 fokus hitung & rekap |
