@@ -312,3 +312,24 @@ Status legenda: ✅ selesai · 🚧 sedang berjalan · ⏳ belum mulai
 ### Catatan
 - Mode nominal sengaja **tidak** mengurangi komisi saat retur dan **tidak** menunggu pelunasan — ini definisi flat fee per nota. Bila ingin komisi mengikuti nilai/pembayaran, gunakan empat mode persentase yang sudah ada.
 - Belum ada payout komisi ke kas (Batch 9 opsional); `commission_fixed` hanya snapshot nilai hak sales.
+
+## Perbaikan — Installer gagal `errno: 121` pada tabel `buyers` ✅
+
+**Tanggal:** 2026-12-17
+
+### Masalah
+- `SQLSTATE[HY000]: General error: 1005 Can't create table 'stokflow.buyers' (errno: 121 "Duplicate key on write or update")` saat menjalankan installer pada database yang sudah pernah dicoba diinstal/dimigrasi.
+- Penyebab: InnoDB mewajibkan **nama constraint FK unik per database**. Sisa percobaan sebelumnya (tabel temporer `#sql-...` dari `ALTER TABLE` yang terputus, atau constraint `fk_buyers_sales_person` yang masih menempel di tabel lain) membuat `CREATE TABLE buyers` gagal walau tabel `buyers` sendiri belum ada. Di MySQL 5.7 gejalanya bisa muncul sebagai error **1022** (“Can't write; duplicate key in table …”) saat `CREATE TABLE`/`ADD CONSTRAINT`.
+
+### Perbaikan
+- `database/install.php` mendapat `installer_cleanup_orphans()` yang berjalan **sebelum** `schema.sql`:
+  1. Menghapus tabel temporer `#sql-%` (dengan `FOREIGN_KEY_CHECKS=0`, aman diulang).
+  2. Membaca semua nama constraint FK dari `schema.sql` + `database/migrations/*.sql`, lalu melepas constraint bernama sama yang menempel pada tabel **di luar** daftar tabel yang dibuat schema.
+- `installer_run_sql_file()` kini menangkap error konflik nama FK (errno 121 / 1005 / 1022) → menjalankan pembersihan → **mencoba statement sekali lagi**; error lain tetap dilempar.
+- Tidak ada perubahan skema/aplikasi; perbaikan hanya di jalur instalasi. README mendapat bagian **Troubleshooting instalasi** dengan langkah manual bila objek yatim tidak terdeteksi.
+
+### Pengujian
+- Reproduksi: database berisi `buyers_old` dengan `CONSTRAINT fk_buyers_sales_person` + `buyers` belum ada → `CREATE TABLE buyers` gagal (`1022` di MySQL 5.7) sebelum perbaikan; setelah perbaikan installer melepas constraint dari `buyers_old`, membuat `buyers` lengkap dengan FK, lalu melanjutkan instalasi.
+- Reproduksi tabel temporer: database berisi `` `#sql-test` `` dengan constraint `fk_buyers_sales_person` → installer menghapus tabel temporer, `buyers` berhasil dibuat, tidak ada sisa `#sql-%`.
+- **Instalasi bersih** pada database kosong → “Instalasi berhasil”; **instalasi ulang** pada database yang sama → “Instalasi berhasil” (idempoten, data lama utuh).
+- Lint AST 113 file PHP → **0 error**.

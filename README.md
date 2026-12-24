@@ -67,6 +67,24 @@ Sistem inventory dan penjualan untuk usaha retail & grosir, dibangun dengan **PH
 
 6. **Segera ganti password default** setelah login.
 
+### Troubleshooting instalasi
+
+- **`SQLSTATE[HY000]: General error: 1005 Can't create table ... (errno: 121 "Duplicate key on write or update")`**
+  Terjadi bila database tujuan masih menyimpan objek yatim dari percobaan instalasi/migrasi sebelumnya — biasanya tabel temporer `#sql-...` sisa `ALTER TABLE` yang terputus, atau constraint FK dengan nama yang sama (`fk_buyers_sales_person`, `fk_sales_sales_person`, …) masih menempel di tabel lain. InnoDB mewajibkan nama constraint FK unik per database.
+  Installer versi terbaru **membersihkan objek tersebut otomatis** sebelum menjalankan `schema.sql` (dan mencoba ulang sekali bila masih bentrok). Cukup **jalankan ulang installer** — data yang sudah ada tidak dihapus.
+  Jika masih gagal (mis. objek tidak terlihat di `information_schema`), periksa manual:
+  ```sql
+  USE stokflow;
+  SHOW TABLES LIKE '#sql-%';                       -- hapus sisa tabel temporer
+  DROP TABLE IF EXISTS `#sql-xxxx`;
+  SELECT TABLE_NAME, CONSTRAINT_NAME
+    FROM information_schema.TABLE_CONSTRAINTS
+   WHERE CONSTRAINT_SCHEMA = 'stokflow' AND CONSTRAINT_TYPE = 'FOREIGN KEY';
+  ALTER TABLE nama_tabel_lain DROP FOREIGN KEY fk_buyers_sales_person;
+  ```
+  atau buat database baru yang masih kosong lalu jalankan installer kembali.
+- Instalasi aman dijalankan berulang: objek yang sudah ada dilewati, tidak menghapus data.
+
 ### Menjalankan dengan PHP built-in server (development)
 
 ```bash

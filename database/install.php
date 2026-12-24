@@ -27,6 +27,119 @@ function installer_connect_server(array $cfg): PDO
     ]);
 }
 
+/**
+ * Deteksi error yang berarti nama constraint FK sudah dipakai objek lain
+ * (MySQL 5.7: error 1022 pada CREATE TABLE, MySQL 8/MariaDB: errno 121).
+ */
+function installer_is_fk_name_conflict(Throwable $e): bool
+{
+    $message = $e->getMessage();
+    return str_contains($message, 'errno: 121')
+        || str_contains($message, 'Duplicate key on write or update')
+        || str_contains($message, 'Duplicate foreign key constraint name')
+        || (str_contains($message, "Can't create table") && str_contains($message, '1005'))
+        || (str_contains($message, '1022') && str_contains($message, "Can't write"));
+}
+
+/**
+ * Bersihkan sisa objek yang membuat CREATE TABLE / ADD CONSTRAINT gagal:
+ *  - tabel temporer `#sql-...` sisa ALTER yang terputus;
+ *  - constraint FK dengan nama yang akan dipakai schema/migrasi, tetapi masih
+ *    menempel pada tabel lain (InnoDB mewajibkan nama constraint unik per database).
+ *
+ * Aman dijalankan berulang: hanya menghapus objek yatim/duplikat, bukan data.
+ *
+ * @return array<int,string> catatan tindakan
+ */
+function installer_cleanup_orphans(PDO $pdo): array
+{
+    $notes = [];
+    $dbName = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
+    if ($dbName === '') {
+        return $notes;
+    }
+
+    // 1) Tabel temporer sisa ALTER yang gagal.
+    $stmt = $pdo->prepare('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME LIKE ?');
+    $stmt->execute([$dbName, '#sql-%']);
+    $orphanTables = $stmt->fetchAll(PDO::FETCH_COLUMN) ?: [];
+    if ($orphanTables !== []) {
+        $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+        foreach ($orphanTables as $table) {
+            $quoted = '`' . str_replace('`', '``', (string) $table) . '`';
+            try {
+                $pdo->exec('DROP TABLE IF EXISTS ' . $quoted);
+                $notes[] = 'Tabel temporer ' . $table . ' dibersihkan.';
+            } catch (Throwable $e) {
+                $notes[] = 'Tabel temporer ' . $table . ' tidak bisa dihapus: ' . $e->getMessage();
+            }
+        }
+        $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+    }
+
+    // 2) Kumpulkan nama constraint yang didefinisikan schema + migrasi.
+    $files = [__DIR__ . '/schema.sql'];
+    foreach (glob(__DIR__ . '/migrations/*.sql') ?: [] as $file) {
+        $files[] = $file;
+    }
+    $defined = [];
+    $expectedTables = [];
+    foreach ($files as $file) {
+        $sql = (string) file_get_contents($file);
+        if (preg_match_all('/CONSTRAINT\s+`([^`]+)`/i', $sql, $matches)) {
+            foreach ($matches[1] as $name) {
+                $defined[strtolower($name)] = $name;
+            }
+        }
+        if (preg_match_all('/CREATE TABLE IF NOT EXISTS\s+`([^`]+)`/i', $sql, $matches)) {
+            foreach ($matches[1] as $table) {
+                $expectedTables[strtolower($table)] = true;
+            }
+        }
+    }
+    if ($defined === []) {
+        return $notes;
+    }
+
+    // 3) Cari constraint FK bernama sama di database ini.
+    $stmt = $pdo->prepare(
+        "SELECT CONSTRAINT_NAME, TABLE_NAME
+           FROM information_schema.TABLE_CONSTRAINTS
+          WHERE CONSTRAINT_SCHEMA = ? AND CONSTRAINT_TYPE = 'FOREIGN KEY'"
+    );
+    $stmt->execute([$dbName]);
+    $conflicts = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $key = strtolower((string) $row['CONSTRAINT_NAME']);
+        $table = (string) $row['TABLE_NAME'];
+        if (!isset($defined[$key])) {
+            continue;
+        }
+        // Constraint pada tabel yang memang dibuat schema = normal (tabel sudah ada).
+        if (isset($expectedTables[strtolower($table)])) {
+            continue;
+        }
+        $conflicts[] = ['constraint' => (string) $row['CONSTRAINT_NAME'], 'table' => $table];
+    }
+
+    if ($conflicts !== []) {
+        $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+        foreach ($conflicts as $row) {
+            $table = '`' . str_replace('`', '``', $row['table']) . '`';
+            $constraint = '`' . str_replace('`', '``', $row['constraint']) . '`';
+            try {
+                $pdo->exec('ALTER TABLE ' . $table . ' DROP FOREIGN KEY ' . $constraint);
+                $notes[] = 'Constraint ' . $row['constraint'] . ' pada tabel ' . $row['table'] . ' dilepas.';
+            } catch (Throwable $e) {
+                $notes[] = 'Constraint ' . $row['constraint'] . ' pada tabel ' . $row['table'] . ' gagal dilepas: ' . $e->getMessage();
+            }
+        }
+        $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+    }
+
+    return $notes;
+}
+
 function installer_run_sql_file(PDO $pdo, string $file): void
 {
     $sql = (string) file_get_contents($file);
@@ -49,7 +162,17 @@ function installer_run_sql_file(PDO $pdo, string $file): void
     }
     foreach ($statements as $stmt) {
         $stmt = trim($stmt);
-        if ($stmt !== '') {
+        if ($stmt === '') {
+            continue;
+        }
+        try {
+            $pdo->exec($stmt);
+        } catch (PDOException $e) {
+            if (!installer_is_fk_name_conflict($e)) {
+                throw $e;
+            }
+            // Nama constraint FK bentrok dengan objek yatim — bersihkan lalu coba sekali lagi.
+            installer_cleanup_orphans($pdo);
             $pdo->exec($stmt);
         }
     }
@@ -360,6 +483,10 @@ if ($isCli || ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $dbName = preg_replace('/[^A-Za-z0-9_]/', '', (string) $cfg['name']);
         $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$dbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
         $pdo->exec("USE `{$dbName}`");
+
+        // Bersihkan sisa objek dari percobaan instalasi/migrasi sebelumnya agar
+        // CREATE TABLE tidak gagal karena nama constraint FK duplikat (errno 121).
+        installer_cleanup_orphans($pdo);
 
         installer_run_sql_file($pdo, __DIR__ . '/schema.sql');
         installer_apply_migrations($pdo);
