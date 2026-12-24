@@ -391,4 +391,4 @@ Status legenda: ✅ selesai · 🚧 sedang berjalan · ⏳ belum mulai
 - Regresi HTTP `flow.mjs` → **15/15 PASS** (marker halaman cetak disesuaikan ke pratinjau PDF).
 - Semua route cetak diuji: pratinjau **HTTP 200** + tombol Kembali/Cetak/Unduh; `format=pdf` → `application/pdf`, header `%PDF-`, ukuran ±26–34 KB; `download=1` → `Content-Disposition: attachment` (mis. `Penerimaan-Barang-PB-202612-001.pdf`).
 - PDF invoice, penerimaan barang, surat jalan, retur pembeli/supplier, laporan pembelian/komisi, kartu stok, dan penyesuaian stok diperiksa secara visual (render halaman) — layout konsisten, tidak ada kolom terpotong, surat jalan tetap **tanpa harga**.
-- Lint PHP 127 file (termasuk vendor) → **0 error**.
+- Lint PHP 124 file (termasuk vendor) → **0 error**.
