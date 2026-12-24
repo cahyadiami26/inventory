@@ -72,7 +72,7 @@ $paginationData = ['pagination' => $pagination, 'route' => 'products', 'query' =
   <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
     <div class="flex flex-col gap-gutter-xs">
       <h2 class="font-title text-title-lg text-light-on-surface"><?= $editing ? 'Ubah Barang' : 'Tambah Barang Baru' ?></h2>
-      <p class="font-body text-body-sm text-light-on-surface-variant"><?= $editing ? 'Perbarui data master. Stok saat ini: ' . num_id($editing['current_stock']) . ' ' . e($editing['unit_symbol'] ?? '') . ' (ubah lewat GRN/opname).' : 'Isi stok awal hanya bila barang sudah ada di gudang; sistem akan mencatatnya sebagai mutasi "Stok Awal".' ?></p>
+      <p class="font-body text-body-sm text-light-on-surface-variant"><?= $editing ? 'Perbarui data master. Stok saat ini: ' . num_id($editing['current_stock']) . ' ' . e($editing['unit_symbol'] ?? '') . ' (ubah lewat Penerimaan Barang/opname).' : 'Isi stok awal hanya bila barang sudah ada di gudang; sistem akan mencatatnya sebagai mutasi "Stok Awal".' ?></p>
     </div>
     <?php if ($editing): ?>
       <a href="<?= url('products') ?>" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary">

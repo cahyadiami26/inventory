@@ -16,7 +16,7 @@ $val = static function (string $key, mixed $default = '') use ($old, $settings):
 <div class="flex flex-wrap items-center justify-between gap-gutter-md">
   <div class="flex flex-col gap-gutter-xs">
     <h1 class="font-headline text-headline-lg text-light-on-surface">Pengaturan</h1>
-    <p class="font-body text-body-md text-light-on-surface-variant">Informasi perusahaan yang dipakai pada kop dokumen cetak (invoice, GRN, surat jalan).</p>
+    <p class="font-body text-body-md text-light-on-surface-variant">Informasi perusahaan yang dipakai pada kop dokumen cetak (invoice, Penerimaan Barang, surat jalan).</p>
   </div>
 </div>
 
@@ -24,7 +24,7 @@ $val = static function (string $key, mixed $default = '') use ($old, $settings):
 
 <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md max-w-3xl">
   <h2 class="font-title text-title-lg text-light-on-surface">Identitas Perusahaan</h2>
-  <form method="post" action="<?= url('settings.update') ?>" class="flex flex-col gap-gutter-md">
+  <form method="post" action="<?= url('settings.company') ?>" class="flex flex-col gap-gutter-md">
     <?= csrf_field() ?>
     <div>
       <label class="label-base" for="company_name">Nama Perusahaan <span class="text-light-error">*</span></label>
@@ -62,12 +62,8 @@ $val = static function (string $key, mixed $default = '') use ($old, $settings):
     <h2 class="font-title text-title-lg text-light-on-surface">Komisi Sales</h2>
     <p class="font-body text-body-sm text-light-on-surface-variant">Pengaturan ini menentukan <strong>kapan</strong> dan <strong>rate mana</strong> yang dipakai untuk menghitung komisi. Setiap invoice menyimpan snapshot saat dibuat, sehingga perubahan hanya berlaku untuk invoice baru.</p>
   </div>
-  <form method="post" action="<?= url('settings.update') ?>" class="flex flex-col gap-gutter-md">
+  <form method="post" action="<?= url('settings.commission') ?>" class="flex flex-col gap-gutter-md">
     <?= csrf_field() ?>
-    <input type="hidden" name="company_name" value="<?= $val('company_name') ?>">
-    <input type="hidden" name="company_address" value="<?= $val('company_address') ?>">
-    <input type="hidden" name="company_phone" value="<?= $val('company_phone') ?>">
-    <input type="hidden" name="company_email" value="<?= $val('company_email') ?>">
 
     <label class="inline-flex items-center gap-gutter-sm font-body text-body-md text-light-on-surface">
       <input type="checkbox" name="commission_enabled" value="1" class="rounded border-light-outline"<?= ($settings['commission_enabled'] ?? '1') === '1' ? ' checked' : '' ?>>
@@ -173,5 +169,5 @@ $val = static function (string $key, mixed $default = '') use ($old, $settings):
       <?= e($settings['company_phone'] ?? '') ?><?= !empty($settings['company_email']) ? ' · ' . e($settings['company_email']) : '' ?>
     </p>
   </div>
-  <p class="font-body text-body-sm text-light-on-surface-variant">Kop ini akan muncul di dokumen Invoice, Bukti Penerimaan Barang (GRN), dan Surat Jalan.</p>
+  <p class="font-body text-body-sm text-light-on-surface-variant">Kop ini akan muncul di dokumen Invoice, Bukti Penerimaan Barang, dan Surat Jalan.</p>
 </section>

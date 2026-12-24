@@ -138,7 +138,7 @@ $pageSubtitle = $subtitle ?? null;
           <input type="hidden" name="r" value="dashboard">
           <div class="relative flex-1 max-w-md">
             <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
-            <input type="search" name="q" value="<?= e($_GET['q'] ?? '') ?>" aria-label="Cari data" placeholder="Cari SKU, No. PO, GRN, atau Surat Jalan..."
+            <input type="search" name="q" value="<?= e($_GET['q'] ?? '') ?>" aria-label="Cari data" placeholder="Cari SKU, No. PO, Penerimaan Barang, atau Surat Jalan..."
                    class="w-full pl-9 pr-gutter-md py-gutter-xs rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
           </div>
           <div class="hidden sm:flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-surface-container-low border border-light-outline-variant">

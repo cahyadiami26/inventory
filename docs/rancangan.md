@@ -27,7 +27,7 @@ Dokumen ini melengkapi `docs/rancangan-sistem.md` (rancangan bisnis) dengan kepu
 - Token warna `light-*` (primary `#0037B0`, secondary `#006A61`, surface `#FAF8FF`, outline `#C4C5D7`, error `#BA1A1A`), `warning-container`, dsb.
 - Tipografi: `Red Hat Text` (headline/title), `Instrument Sans` (body/label), `Source Code Pro` (mono).
 - Skala spacing `gutter-xs..xl`, radius `sm/DEFAULT/md/lg/xl/full`.
-- Komponen: sidebar gelap-terang 264px, header utilitas, kartu KPI 4 kolom, grafik batang mutasi 7 hari, panel hutang/piutang, tabel tab (Mutasi / PO-GRN / Invoice-SJ), badge status.
+- Komponen: sidebar gelap-terang 264px, header utilitas, kartu KPI 4 kolom, grafik batang mutasi 7 hari, panel hutang/piutang, tabel tab (Mutasi / PO-Penerimaan Barang / Invoice-SJ), badge status.
 
 ## 4. Skema Database
 
@@ -52,7 +52,7 @@ Catatan desain:
 | Dokumen | Prefix | Contoh |
 |---|---|---|
 | Purchase Order | `PO` | `PO-202612-001` |
-| Penerimaan Barang (GRN) | `GRN` | `GRN-202612-001` |
+| Penerimaan Barang | `PB` | `PB-202612-001` |
 | Invoice Penjualan | `INV` | `INV-202612-001` |
 | Surat Jalan | `SJ` | `SJ-202612-001` |
 | Pembayaran | `PAY` | `PAY-202612-001` |
@@ -67,10 +67,10 @@ Catatan desain:
 | `login`, `logout` | Auth | 1 ✅ |
 | `dashboard` | Ringkasan | 1 ✅ |
 | `products`, `categories`, `units`, `suppliers`, `buyers`, `users`, `settings` (+ `.store/.update/.delete`) | Master data | 2 ✅ |
-| `purchases` (+ `.store/.update/.delete/.show`), `receipts` (+ `.create/.store/.show`), `payments` (+ `.store`, tab hutang & piutang) | Pembelian, GRN & Hutang/Piutang | 3 ✅ |
+| `purchases` (+ `.store/.update/.delete/.show`), `receipts` (+ `.create/.store/.show`), `payments` (+ `.store`, tab hutang & piutang) | Pembelian, Penerimaan Barang & Hutang/Piutang | 3 ✅ |
 | `sales` (+ `.store/.update/.delete/.show`), `deliveries` (+ `.create/.store/.show`), `payments` (tab piutang) | Penjualan & Surat Jalan | 4 ✅ |
 | `stock-movements` (+ `.card`), `stock-adjustments` (+ `.store/.show`), `cash` (+ `.store/.delete`) | Mutasi & Kartu Stok, Stock Opname, Arus Kas | 5 ✅ |
-| `print.invoice`, `print.grn`, `print.delivery`, `reports`, `reports.export` | Dokumen Cetak A4 & Laporan (+CSV) | 6 ✅ |
+| `print.invoice`, `print.receipt`, `print.delivery`, `print.report`, `print.stock-card`, `print.stock-adjustment`, `reports`, `reports.export` | Dokumen Cetak PDF (dompdf) & Laporan (+CSV) | 6 ✅ |
 | `returns`, `sale-returns` (+ `.create/.store/.show/.post/.void/.settle/.delete`), `purchase-returns` (+ `.create/.store/.show/.post/.void/.settle/.delete`), `print.sale-return`, `print.purchase-return`, `reports` tab **Retur** | Retur ke Supplier (RTS) & Retur dari Pembeli (RTP) | 7 ✅ |
 | `sales` (diskon per item + diskon invoice), `print.invoice` (kolom diskon per item) | Diskon Invoice: per item **atau** global | 7b ✅ |
 | `sales-persons` (+ `.store/.update/.delete`), `settings` (blok komisi), `reports` tab **Komisi Sales**, `reports.export?tab=commissions` | Master Sales Person & Mesin Komisi (4 mode) | 8 ✅ |

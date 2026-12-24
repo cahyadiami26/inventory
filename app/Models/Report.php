@@ -239,7 +239,7 @@ final class Report
     /**
      * Laporan Stok Barang per produk: Stok Awal, Masuk, Keluar, Koreksi, Stok Akhir.
      * - Stok Awal  = akumulasi mutasi sebelum tanggal awal periode.
-     * - Masuk      = mutasi `in` non-penyesuaian (GRN / stok awal).
+     * - Masuk      = mutasi `in` non-penyesuaian (Penerimaan Barang / stok awal).
      * - Keluar     = mutasi `out` non-penyesuaian (surat jalan).
      * - Koreksi    = mutasi ber-reference `adjustment` (dipisah masuk & keluar).
      *
@@ -338,7 +338,7 @@ final class Report
         return match ($status) {
             'received' => 'Diterima Lengkap',
             'partial'  => 'Parsial',
-            default    => 'Menunggu GRN',
+            default    => 'Menunggu Penerimaan',
         };
     }
 

@@ -38,7 +38,7 @@ $hasFilter = $filterQuery !== [];
 <div class="flex flex-wrap items-start justify-between gap-gutter-md">
   <div class="flex flex-col gap-gutter-xs">
     <h1 class="font-headline text-headline-lg text-light-on-surface">Mutasi &amp; Kartu Stok</h1>
-    <p class="font-body text-body-md text-light-on-surface-variant">Riwayat seluruh pergerakan stok: penerimaan (GRN), pengiriman (surat jalan), penyesuaian (stock opname), dan stok awal. Setiap baris mencatat stok sebelum &amp; sesudah.</p>
+    <p class="font-body text-body-md text-light-on-surface-variant">Riwayat seluruh pergerakan stok: penerimaan, pengiriman (surat jalan), penyesuaian (stock opname), dan stok awal. Setiap baris mencatat stok sebelum &amp; sesudah.</p>
   </div>
   <div class="flex flex-wrap items-center gap-gutter-sm">
     <a href="<?= url('stock-movements.card', $filters['product_id'] > 0 ? ['product_id' => (int) $filters['product_id']] : []) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
@@ -59,7 +59,7 @@ $hasFilter = $filterQuery !== [];
   <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-xs">
     <span class="font-label text-label-sm text-light-on-surface-variant uppercase tracking-wider">Total Qty Masuk</span>
     <span class="font-display text-headline-lg text-light-secondary tabular-nums"><?= num_id($summary['total_in']) ?></span>
-    <span class="font-body text-body-sm text-light-on-surface-variant">GRN + penyesuaian masuk</span>
+    <span class="font-body text-body-sm text-light-on-surface-variant">Penerimaan Barang + penyesuaian masuk</span>
   </section>
   <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-xs">
     <span class="font-label text-label-sm text-light-on-surface-variant uppercase tracking-wider">Total Qty Keluar</span>
@@ -112,7 +112,7 @@ $hasFilter = $filterQuery !== [];
         <label class="label-base" for="f-ref">Sumber</label>
         <select class="select-base" id="f-ref" name="reference_type">
           <option value="">Semua sumber</option>
-          <option value="goods_receipt"<?= selected('goods_receipt', $filters['reference_type']) ?>>Penerimaan (GRN)</option>
+          <option value="goods_receipt"<?= selected('goods_receipt', $filters['reference_type']) ?>>Penerimaan Barang</option>
           <option value="delivery_order"<?= selected('delivery_order', $filters['reference_type']) ?>>Surat Jalan</option>
           <option value="adjustment"<?= selected('adjustment', $filters['reference_type']) ?>>Stock Opname</option>
           <option value="opening"<?= selected('opening', $filters['reference_type']) ?>>Stok Awal</option>

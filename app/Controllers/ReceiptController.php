@@ -15,7 +15,7 @@ use App\Services\ActivityLogger;
 
 final class ReceiptController extends Controller
 {
-    /** Daftar penerimaan barang (GRN) */
+    /** Daftar penerimaan barang */
     public function index(Request $request): void
     {
         $search = $request->str('q');
@@ -27,7 +27,7 @@ final class ReceiptController extends Controller
         $pagination = $this->pagination($result['total'], $page, $perPage);
 
         $this->render('receipts/index', [
-            'title' => 'Penerimaan Barang (GRN)',
+            'title' => 'Penerimaan Barang',
             'activeRoute' => 'receipts',
             'receipts' => $result['rows'],
             'pagination' => $pagination,
@@ -141,7 +141,7 @@ final class ReceiptController extends Controller
             $this->redirectRoute('receipts');
         }
         $this->render('receipts/show', [
-            'title' => 'GRN ' . $receipt['receipt_no'],
+            'title' => 'Penerimaan Barang ' . $receipt['receipt_no'],
             'activeRoute' => 'receipts',
             'receipt' => $receipt,
             'items' => GoodsReceipt::items($id),

@@ -1,13 +1,13 @@
 # Rancangan Fitur: Retur (Supplier & Pembeli), Sales Person, dan Komisi Sales
 
 > Status: **usulan / menunggu persetujuan** · Disusun 2026-12-17 · Melanjutkan Batch 6
-> Dokumen ini menjelaskan mekanisme yang **umum dipakai** di aplikasi retail/grosir, disesuaikan dengan arsitektur StokFlow yang sudah ada (PO → GRN → Invoice → Surat Jalan → Pembayaran → Kas).
+> Dokumen ini menjelaskan mekanisme yang **umum dipakai** di aplikasi retail/grosir, disesuaikan dengan arsitektur StokFlow yang sudah ada (PO → Penerimaan Barang → Invoice → Surat Jalan → Pembayaran → Kas).
 
 ---
 
 ## 1. Prinsip dasar yang dipakai
 
-1. **Retur selalu berbasis dokumen sumber.** Tidak ada retur "liar" tanpa referensi. Retur ke supplier → referensi **GRN/PO**; retur dari pembeli → referensi **Invoice/Surat Jalan**. Ini yang membuat stok, hutang, piutang, dan komisi bisa direkonsiliasi.
+1. **Retur selalu berbasis dokumen sumber.** Tidak ada retur "liar" tanpa referensi. Retur ke supplier → referensi **Penerimaan Barang/PO**; retur dari pembeli → referensi **Invoice/Surat Jalan**. Ini yang membuat stok, hutang, piutang, dan komisi bisa direkonsiliasi.
 2. **Retur adalah dokumen bernomor sendiri**, bukan mengedit dokumen asli. Nomor:
    - `RTS-YYYYMM-###` → **R**etur ke **S**upplier (purchase return / RTV)
    - `RTP-YYYYMM-###` → **R**etur dari **P**embeli (sales return)
@@ -22,8 +22,8 @@
 
 ### 2.1 Kapan boleh dibuat
 - PO berstatus **received** atau **partial** (barang sudah pernah diterima).
-- Qty retur per item **≤ qty diterima − qty sudah diretur**. Contoh: PO 100 sak, GRN 60 sak, sudah diretur 10 → sisa yang bisa diretur 50 sak.
-- Tidak boleh retur barang yang belum pernah diterima (belum ada GRN).
+- Qty retur per item **≤ qty diterima − qty sudah diretur**. Contoh: PO 100 sak, Penerimaan Barang 60 sak, sudah diretur 10 → sisa yang bisa diretur 50 sak.
+- Tidak boleh retur barang yang belum pernah diterima (belum ada Penerimaan Barang).
 
 ### 2.2 Alur
 
@@ -62,7 +62,7 @@ Rumus: **Sisa hutang = (total PO − total retur) − total dibayar**.
 - Kolom `condition` (`good` / `damaged`) tetap dicatat untuk laporan, tapi **tidak** mengubah arah mutasi (retur ke supplier selalu keluar).
 
 ### 2.5 Nota Retur (cetak A4)
-Nomor RTS, tanggal, referensi PO + GRN, data supplier, tabel item (SKU, nama, qty diterima, qty retur, harga, nilai), alasan & kondisi, total nilai retur, kolom tanda tangan (Gudang / Pengirim / Supplier).
+Nomor RTS, tanggal, referensi PO + Penerimaan Barang, data supplier, tabel item (SKU, nama, qty diterima, qty retur, harga, nilai), alasan & kondisi, total nilai retur, kolom tanda tangan (Gudang / Pengirim / Supplier).
 
 ---
 
@@ -125,7 +125,7 @@ CREATE TABLE purchase_returns (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   return_no VARCHAR(40) NOT NULL UNIQUE,          -- RTS-YYYYMM-###
   purchase_id BIGINT UNSIGNED NOT NULL,
-  receipt_id BIGINT UNSIGNED NULL,                -- GRN sumber (opsional, info)
+  receipt_id BIGINT UNSIGNED NULL,                -- Penerimaan Barang sumber (opsional, info)
   return_date DATE NOT NULL,
   reason ENUM('damaged','wrong_item','expired','quality','other') NOT NULL,
   total_amount DECIMAL(15,2) NOT NULL DEFAULT 0,
@@ -230,7 +230,7 @@ Aturan tambahan:
 | **Arus Kas** | Kategori baru: `retur_pembelian` (in), `retur_penjualan` (out). Muncul di ledger & laporan kas. |
 | **Laporan** | Tab **Retur** baru (per periode, supplier/buyer, alasan, kondisi). Laporan Pembelian/Penjualan dapat kolom **Retur** & **Netto**. |
 | **Dashboard** | Kartu ringkas "Retur bulan ini" (nilai & jumlah nota) + daftar retur terbaru. |
-| **Cetak** | Nota Retur A4 (`print.purchase-return`, `print.sale-return`) meniru gaya Invoice/GRN Batch 6. |
+| **Cetak** | Nota Retur A4 (`print.purchase-return`, `print.sale-return`) meniru gaya Invoice/Penerimaan Barang Batch 6. |
 | **Activity log** | `purchase_return.create/post/void`, `sale_return.create/post/void`. |
 
 ---

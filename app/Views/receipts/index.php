@@ -1,6 +1,6 @@
 <?php
 /**
- * Daftar Penerimaan Barang (Goods Receipt Note / GRN).
+ * Daftar Penerimaan Barang (Goods Receipt Note).
  *
  * @var array $receipts
  * @var array $pagination
@@ -15,8 +15,8 @@ $canReceive = \App\Core\Auth::can('receipts.manage');
 ?>
 <div class="flex flex-wrap items-start justify-between gap-gutter-md">
   <div class="flex flex-col gap-gutter-xs">
-    <h1 class="font-headline text-headline-lg text-light-on-surface">Penerimaan Barang (GRN)</h1>
-    <p class="font-body text-body-md text-light-on-surface-variant">Catat barang yang tiba dari supplier. Setiap GRN otomatis menambah stok dan mengubah status PO.</p>
+    <h1 class="font-headline text-headline-lg text-light-on-surface">Penerimaan Barang</h1>
+    <p class="font-body text-body-md text-light-on-surface-variant">Catat barang yang tiba dari supplier. Setiap Penerimaan Barang otomatis menambah stok dan mengubah status PO.</p>
   </div>
   <?php if ($canReceive): ?>
     <a href="<?= url('receipts.create') ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change no-print">
@@ -30,13 +30,13 @@ $canReceive = \App\Core\Auth::can('receipts.manage');
   <div class="p-gutter-lg flex flex-col gap-gutter-md border-b border-light-outline-variant">
     <div>
       <h2 class="font-title text-title-lg text-light-on-surface">Riwayat Penerimaan</h2>
-      <p class="font-body text-body-sm text-light-on-surface-variant"><?= num_id($pagination['total']) ?> GRN ditemukan</p>
+      <p class="font-body text-body-sm text-light-on-surface-variant"><?= num_id($pagination['total']) ?> Penerimaan Barang ditemukan</p>
     </div>
     <form method="get" action="<?= base_url() ?>/index.php" class="flex flex-wrap items-end gap-gutter-sm">
       <input type="hidden" name="r" value="receipts">
       <div class="flex-1 min-w-[200px]">
         <label class="label-base" for="f-q">Cari</label>
-        <input class="input-base" type="search" id="f-q" name="q" value="<?= e($search) ?>" placeholder="No. GRN, No. PO, atau supplier...">
+        <input class="input-base" type="search" id="f-q" name="q" value="<?= e($search) ?>" placeholder="No. Penerimaan, No. PO, atau supplier...">
       </div>
       <button type="submit" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change">
         <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
@@ -52,7 +52,7 @@ $canReceive = \App\Core\Auth::can('receipts.manage');
     <table class="data-table">
       <thead>
         <tr>
-          <th>No. GRN</th>
+          <th>No. Penerimaan</th>
           <th>Tanggal Terima</th>
           <th>No. PO</th>
           <th>Supplier</th>
@@ -63,7 +63,7 @@ $canReceive = \App\Core\Auth::can('receipts.manage');
       </thead>
       <tbody>
         <?php if ($receipts === []): ?>
-          <tr><td colspan="7" class="text-center text-light-on-surface-variant py-8"><?= $filterQuery !== [] ? 'Tidak ada GRN yang cocok.' : 'Belum ada penerimaan barang. Klik "Terima Barang" untuk memproses PO.' ?></td></tr>
+          <tr><td colspan="7" class="text-center text-light-on-surface-variant py-8"><?= $filterQuery !== [] ? 'Tidak ada Penerimaan Barang yang cocok.' : 'Belum ada penerimaan barang. Klik "Terima Barang" untuk memproses PO.' ?></td></tr>
         <?php endif; ?>
         <?php foreach ($receipts as $r): ?>
           <tr>
@@ -78,7 +78,7 @@ $canReceive = \App\Core\Auth::can('receipts.manage');
             <td class="text-right tabular-nums"><?= num_id($r['total_qty']) ?></td>
             <td><?= e($r['receiver_name'] ?? '-') ?></td>
             <td class="text-right whitespace-nowrap">
-              <a href="<?= url('receipts.show', ['id' => (int) $r['id']]) ?>" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-primary hover:bg-light-surface-container-low transition-colors duration-state-change" title="Lihat GRN" aria-label="Lihat GRN <?= e($r['receipt_no']) ?>">
+              <a href="<?= url('receipts.show', ['id' => (int) $r['id']]) ?>" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-primary hover:bg-light-surface-container-low transition-colors duration-state-change" title="Lihat Penerimaan Barang" aria-label="Lihat Penerimaan Barang <?= e($r['receipt_no']) ?>">
                 <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
               </a>
             </td>

@@ -6,14 +6,14 @@ Sistem inventory dan penjualan untuk usaha retail & grosir, dibangun dengan **PH
 
 - **Autentikasi & RBAC**: login berbasis session, `password_hash()` bcrypt, 4 role (`admin`, `owner`, `gudang`, `sales`), audit trail `user_id`.
 - **Master data**: barang/SKU, kategori, satuan, supplier, buyer (retail/grosir + limit kredit + sales person default), sales person, pengguna, pengaturan perusahaan & komisi.
-- **Pembelian**: Purchase Order (belum menambah stok) → Penerimaan Barang/GRN (bisa parsial) → mutasi stok IN → hutang & pembayaran.
+- **Pembelian**: Purchase Order (belum menambah stok) → Penerimaan Barang (bisa parsial) → mutasi stok IN → hutang & pembayaran.
 - **Penjualan**: Invoice → Surat Jalan (tanpa harga, bisa parsial) → mutasi stok OUT → piutang & pembayaran.
 - **Diskon invoice dua tingkat**: diskon **per item** (barang tertentu saja) dan/atau **global per invoice**; total, cetak, dan laporan mengikuti nilai netto.
-- **Retur dua arah**: Retur ke Supplier (RTS, dari PO/GRN) dan Retur dari Pembeli (RTP, dari Invoice/SJ) — draft → posting → void, qty dibatasi sisa, nilai mengurangi hutang/piutang, stok otomatis, penyelesaian kredit atau kas (`cash_refund`), nota cetak A4, dan laporan retur.
+- **Retur dua arah**: Retur ke Supplier (RTS, dari PO/Penerimaan Barang) dan Retur dari Pembeli (RTP, dari Invoice/SJ) — draft → posting → void, qty dibatasi sisa, nilai mengurangi hutang/piutang, stok otomatis, penyelesaian kredit atau kas (`cash_refund`), nota cetak A4, dan laporan retur.
 - **Sales person & komisi 5 mode**: `cash`, `accrual`, `on_paid`, `per_invoice` (persentase per invoice), dan `per_invoice_fixed` (**nominal Rp per invoice**, global atau manual) — rate/nominal di-snapshot per invoice, rekap & rincian komisi + CSV.
 - **Keuangan**: `payments` terpusat (cash/transfer/qris, full/DP/cicilan) + `cash_transactions` (termasuk kas retur `retur_pembelian` / `retur_penjualan`).
 - **Stok**: kartu stok `stock_movements` (IN/OUT/adjustment/retur dengan stock_before/after), `stock_adjustments` untuk opname.
-- **Dokumen cetak A4**: Invoice, Bukti Penerimaan Barang (GRN), Surat Jalan, Nota Retur ke Supplier, Nota Retur dari Pembeli (`print.invoice`, `print.grn`, `print.delivery`, `print.purchase-return`, `print.sale-return`) dengan layout tanpa sidebar.
+- **Dokumen cetak A4 (PDF)**: Invoice, Bukti Penerimaan Barang, Surat Jalan, Nota Retur ke Supplier, Nota Retur dari Pembeli — dirender **dompdf** (dipasang manual di `vendor/dompdf`, tanpa Composer), dengan pratinjau PDF + tombol **Kembali / Cetak / Unduh PDF** yang seragam di seluruh aplikasi.
 - **Laporan**: 8 tab — Pembelian, Penjualan, Hutang, Piutang, Kas, Stok Barang, **Retur**, **Komisi Sales** — filter periode (bulanan/tahunan/rentang/semua) + supplier/buyer/kategori/arah retur/sales person, cetak A4, dan **ekspor CSV**.
 
 ## Struktur Proyek
@@ -39,6 +39,7 @@ Sistem inventory dan penjualan untuk usaha retail & grosir, dibangun dengan **PH
 │   ├── seed.sql             # Seed pengaturan
 │   ├── migrations/          # Migrasi idempoten (diskon/retur/komisi, komisi nominal)
 │   └── install.php          # Installer web/CLI (schema + migrasi + akun default + data contoh)
+├── vendor/dompdf/           # dompdf 3.1.6 + dependensi (manual, tanpa Composer)
 ├── public/assets/           # CSS hasil build Tailwind (offline, tanpa CDN)
 ├── resources/app.css        # Sumber CSS Tailwind + komponen
 ├── docs/                    # Dokumentasi (cara kerja, rancangan, progress)
@@ -49,7 +50,7 @@ Sistem inventory dan penjualan untuk usaha retail & grosir, dibangun dengan **PH
 
 ## Instalasi
 
-1. Pastikan PHP ≥ 8.0 dengan ekstensi `pdo_mysql`, `mbstring`, `session`; dan MySQL/MariaDB berjalan.
+1. Pastikan PHP ≥ 8.0 dengan ekstensi `pdo_mysql`, `mbstring`, `dom`, `session` (tambahan `gd` disarankan untuk pemrosesan gambar); dan MySQL/MariaDB berjalan.
 2. Salin `.env.example` → `.env` lalu sesuaikan `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`.
    (Alternatif: ubah langsung `config/config.php`.)
 3. Arahkan document root web server ke folder proyek (atau subfolder — `base_url` terdeteksi otomatis).
@@ -90,6 +91,29 @@ Sistem inventory dan penjualan untuk usaha retail & grosir, dibangun dengan **PH
   ```
 - Instalasi aman dijalankan berulang: objek yang sudah ada dilewati, tidak menghapus data.
 
+### Dokumen cetak & PDF (dompdf)
+
+Seluruh fungsi cetak memakai **dompdf 3.1.6** yang sudah disertakan di repo — **tidak perlu Composer** dan tidak perlu koneksi internet:
+
+```
+vendor/dompdf/
+├── autoload.php          # autoloader manual (PSR-4 + classmap)
+├── dompdf/               # library dompdf + font DejaVu (offline)
+├── php-font-lib/         # dependensi dompdf
+├── php-svg-lib/          # dependensi dompdf
+├── php-css-parser/       # dependensi php-svg-lib
+└── html5-php/            # parser HTML5 dompdf
+```
+
+- Route cetak: `print.invoice`, `print.receipt`, `print.delivery`, `print.sale-return`, `print.purchase-return`, `print.report`, `print.stock-card`, `print.stock-adjustment`.
+- Halaman route menampilkan **pratinjau PDF** (toolbar Kembali / Cetak / Unduh PDF).
+- `?format=pdf` menyajikan PDF inline; tambah `&download=1` untuk mengunduh.
+- Template PDF ada di `app/Views/print/pdf/` dan memakai CSS yang kompatibel dengan dompdf (tabel, tanpa flexbox/grid).
+- Cache font/sementara dompdf ditulis ke `storage/cache/pdf` (harus writable, isinya tidak di-commit).
+- Jika server memblokir `exec`/menonaktifkan ekstensi `dom`, PDF akan menampilkan pesan kesalahan; aktifkan ekstensi tersebut atau gunakan PHP 8.1+.
+
+Upgrade dompdf: unduh rilis dari GitHub (`dompdf/dompdf`, `dompdf/php-font-lib`, `dompdf/php-svg-lib`, `sabberworm/PHP-CSS-Parser`, `Masterminds/html5-php`), ganti isi folder di atas, lalu sesuaikan `vendor/dompdf/autoload.php` bila struktur berubah.
+
 ### Menjalankan dengan PHP built-in server (development)
 
 ```bash
@@ -113,10 +137,10 @@ Dikerjakan **per batch**; progres ada di [`docs/progress.md`](docs/progress.md).
 
 - [x] **Batch 1** — Fondasi: skema DB lengkap, bootstrap, router, auth/RBAC, installer + seed, layout referensi, dashboard dinamis.
 - [x] **Batch 2** — Master data (barang, kategori, satuan, supplier, buyer, pengguna, pengaturan).
-- [x] **Batch 3** — Pembelian, GRN (parsial), mutasi stok IN, hutang & pembayaran.
+- [x] **Batch 3** — Pembelian, Penerimaan Barang (parsial), mutasi stok IN, hutang & pembayaran.
 - [x] **Batch 4** — Penjualan, surat jalan (parsial), mutasi stok OUT, piutang & pembayaran.
 - [x] **Batch 5** — Stock opname, kartu stok, arus kas.
-- [x] **Batch 6** — Dokumen cetak (Invoice, GRN, Surat Jalan) & laporan + ekspor CSV.
+- [x] **Batch 6** — Dokumen cetak (Invoice, Penerimaan Barang, Surat Jalan) & laporan + ekspor CSV.
 - [x] **Batch 7** — Retur ke Supplier (RTS) & Retur dari Pembeli (RTP) + laporan retur.
 - [x] **Batch 7b** — Diskon invoice per item dan/atau global per invoice.
 - [x] **Batch 8** — Master sales person & mesin komisi 4 mode persentase + laporan komisi.

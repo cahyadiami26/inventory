@@ -24,13 +24,13 @@ $company = company_info();
   </div>
   <div class="flex flex-wrap items-center gap-gutter-sm">
     <a href="<?= url('print.delivery', ['id' => (int) $delivery['id']]) ?>" target="_blank" rel="noopener" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
-      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">print</span>
-      <span class="font-label text-label-lg">Cetak Halaman A4</span>
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">picture_as_pdf</span>
+      <span class="font-label text-label-lg">Cetak / PDF</span>
     </a>
-    <button type="button" onclick="window.print()" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
-      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">print</span>
-      <span class="font-label text-label-md">Cetak Cepat</span>
-    </button>
+    <a href="<?= url('print.delivery', ['id' => (int) $delivery['id'], 'download' => 1, 'format' => 'pdf']) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+      <span class="font-label text-label-md">Unduh PDF</span>
+    </a>
     <a href="<?= url('sales.show', ['id' => (int) $delivery['sale_id']]) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">receipt_long</span>
       <span class="font-label text-label-md">Lihat Invoice <?= e($delivery['invoice_no']) ?></span>

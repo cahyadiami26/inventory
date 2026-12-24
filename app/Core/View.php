@@ -34,6 +34,12 @@ final class View
         return self::capture($template, $data);
     }
 
+    /** Render template menjadi string (dipakai antara lain untuk PDF). */
+    public static function renderToString(string $template, array $data = []): string
+    {
+        return self::capture($template, $data);
+    }
+
     private static function capture(string $template, array $data): string
     {
         $file = self::resolve($template);

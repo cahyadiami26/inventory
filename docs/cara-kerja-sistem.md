@@ -9,14 +9,14 @@ Sistem memisahkan secara tegas **dokumen transaksi/tagihan** (uang) dari **perge
 | Kejadian | Dokumen | Efek ke Stok | Efek ke Uang |
 |---|---|---|---|
 | Pesan barang ke supplier | Purchase Order (`purchases`) | ❌ belum | Hutang usaha (bila belum lunas) |
-| Barang dari supplier tiba | Penerimaan Barang / GRN (`goods_receipts`) | ✅ **+ stok** (mutasi `IN`) | — |
+| Barang dari supplier tiba | Penerimaan Barang (`goods_receipts`) | ✅ **+ stok** (mutasi `IN`) | — |
 | Bayar DP/cicilan PO | Pembayaran (`payments`) | — | ↓ hutang |
 | Pesan barang ke buyer | Invoice (`sales`) | ❌ belum | Piutang usaha (bila belum lunas) |
 | Barang dikirim ke buyer | Surat Jalan (`delivery_orders`) | ✅ **− stok** (mutasi `OUT`) | — |
 | Terima DP/cicilan invoice | Pembayaran (`payments`) | — | ↓ piutang |
 | Koreksi/selisih stok | Stock Opname (`stock_adjustments`) | ✅ ± stok (mutasi `adjustment`) | — |
 
-Prinsip ini mencegah *double update*: stok hanya berubah lewat GRN, Surat Jalan, dan Stock Opname — semuanya tercatat di kartu stok.
+Prinsip ini mencegah *double update*: stok hanya berubah lewat Penerimaan Barang, Surat Jalan, dan Stock Opname — semuanya tercatat di kartu stok.
 
 ## 2. Login, Session & Hak Akses (RBAC)
 
@@ -33,7 +33,7 @@ Prinsip ini mencegah *double update*: stok hanya berubah lewat GRN, Surat Jalan,
 | Kelola barang/supplier/kategori/satuan | ✅ | ❌ | ❌ |
 | Buyer | ✅ | ❌ | ✅ |
 | Purchase Order | ✅ | lihat | ❌ |
-| Penerimaan barang (GRN) | ✅ | ✅ | ❌ |
+| Penerimaan barang | ✅ | ✅ | ❌ |
 | Penjualan & Invoice | ✅ | ❌ | ✅ |
 | Surat Jalan | ✅ | ✅ | lihat |
 | Pembayaran / Hutang & Piutang | ✅ | lihat hutang (tanpa catat bayar) | ✅ (piutang) |
@@ -46,8 +46,8 @@ Role `gudang` sengaja tidak mendapat akses harga beli/laba (permission `cost.vie
 ## 3. Alur Pembelian & Barang Masuk
 
 1. **Buat Purchase Order** (`purchases` + `purchase_items`): pilih supplier, tanggal, jatuh tempo, isi barang & qty & harga beli. Status awal `receipt_status = pending`, `payment_status = unpaid`. **Stok belum berubah.**
-2. **Terima barang** di menu *Penerimaan (GRN)*: pilih PO, isi qty yang benar-benar tiba (boleh sebagian → status PO `partial`, penuh → `received`).
-   - Sistem membuat `goods_receipts` + `goods_receipt_items` (nomor `GRN-YYYYMM-XXX`).
+2. **Terima barang** di menu *Penerimaan Barang*: pilih PO, isi qty yang benar-benar tiba (boleh sebagian → status PO `partial`, penuh → `received`).
+   - Sistem membuat `goods_receipts` + `goods_receipt_items` (nomor `PB-YYYYMM-XXX`).
    - Untuk tiap item: `stock_movements` tipe `in` (menyimpan `stock_before` dan `stock_after`), `products.current_stock += qty`, `purchase_items.qty_received += qty`.
    - `products.buy_price_last` diperbarui ke harga beli terakhir.
    - Semua dalam satu transaksi database (`BEGIN … COMMIT`), baris produk dikunci (`SELECT … FOR UPDATE`).
@@ -55,7 +55,7 @@ Role `gudang` sengaja tidak mendapat akses harga beli/laba (permission `cost.vie
    - `payments` dicatat dengan `reference_type = purchase` (nomor `PAY-YYYYMM-XXX`, tipe otomatis `dp` → `installment` → `full`).
    - Status pembayaran PO dihitung ulang (lihat bagian 5) dan `cash_transactions` tipe `out` otomatis dibuat.
    - Pembayaran melebihi sisa tagihan atau untuk tagihan yang sudah lunas ditolak.
-4. **Ubah / hapus PO**: hanya boleh saat `receipt_status = pending` (belum ada GRN). PO yang sudah punya pembayaran tidak bisa diubah ke total yang lebih kecil dari yang sudah dibayar. PO yang sudah punya GRN atau pembayaran tidak bisa dihapus.
+4. **Ubah / hapus PO**: hanya boleh saat `receipt_status = pending` (belum ada Penerimaan Barang). PO yang sudah punya pembayaran tidak bisa diubah ke total yang lebih kecil dari yang sudah dibayar. PO yang sudah punya Penerimaan Barang atau pembayaran tidak bisa dihapus.
 
 ## 4. Alur Penjualan & Pengiriman
 
@@ -94,7 +94,7 @@ payment_status:
 - Koreksi stok **tidak pernah** menimpa `current_stock` langsung tanpa catatan.
 - Menu *Stock Opname* (`stock-adjustments`) mencatat `stock_adjustments` (nomor `ADJ-YYYYMM-XXX`, tipe `in`/`out`, qty, alasan) → dalam satu transaksi: kunci produk → nomor ADJ → insert penyesuaian → `StockService::record(..., 'adjustment')` → `stock_movements` (reference `adjustment`, `stock_before`/`stock_after`) → memperbarui `current_stock`. Bila `out` melebihi stok, seluruh transaksi dibatalkan (rollback).
 - Detail penyesuaian (`stock-adjustments.show`) adalah bukti cetak A4 berisi barang, jenis, qty, stok sebelum → sesudah, alasan, user, dan kolom tanda tangan.
-- **Mutasi Stok** (menu *Mutasi & Kartu Stok*, `stock-movements`) menampilkan seluruh pergerakan (GRN, surat jalan, penyesuaian, stok awal) dengan ringkasan total masuk/keluar, filter barang/tipe/sumber/tanggal, stok sebelum & sesudah, nomor dokumen referensi, dan user.
+- **Mutasi Stok** (menu *Mutasi & Kartu Stok*, `stock-movements`) menampilkan seluruh pergerakan (Penerimaan Barang, surat jalan, penyesuaian, stok awal) dengan ringkasan total masuk/keluar, filter barang/tipe/sumber/tanggal, stok sebelum & sesudah, nomor dokumen referensi, dan user.
 - **Kartu Stok** (`stock-movements.card`) menampilkan riwayat kronologis satu barang: baris **Saldo Awal** (akumulasi mutasi sebelum `date_from`), kolom Masuk / Keluar / **Saldo berjalan** (dihitung ulang dari saldo awal — arah `adjustment` dihitung sebagai masuk), dan baris **Saldo Akhir**, siap dicetak A4.
 
 ## 7. Kas (Arus Kas)
@@ -111,10 +111,10 @@ Semua dokumen memakai **CSS print A4** (tombol Cetak / Ctrl+P, tanpa library PDF
 | Dokumen | Route | Dibuka dari | Isi utama |
 |---|---|---|---|
 | **Invoice Penjualan** | `print.invoice&id=` | detail invoice (`sales.show`) | kop perusahaan, No. Invoice, tanggal & jatuh tempo, data buyer, tipe harga, status bayar/kirim, tabel item + harga satuan + subtotal, Subtotal / Diskon / Total Tagihan / Sudah Dibayar / **Sisa Tagihan**, riwayat pembayaran (`PAY-…`), catatan, tanda tangan |
-| **Bukti Penerimaan Barang (GRN)** | `print.grn&id=` | detail GRN (`receipts.show`) | judul **BUKTI PENERIMAAN BARANG**, No. GRN, tanggal terima, No. PO referensi, data supplier, tabel Qty Dipesan vs **Qty Diterima Sekarang** + total diterima s/d sekarang, kondisi ("Sisa pesanan N (menyusul)" / "Lengkap"), tanda tangan Pengirim/Kurir – Penerima (Staf Gudang) – Mengetahui (Admin/Owner) |
+| **Bukti Penerimaan Barang** | `print.receipt&id=` | detail Penerimaan Barang (`receipts.show`) | judul **BUKTI PENERIMAAN BARANG**, No. Penerimaan, tanggal terima, No. PO referensi, data supplier, tabel Qty Dipesan vs **Qty Diterima Sekarang** + total diterima s/d sekarang, kondisi ("Sisa pesanan N (menyusul)" / "Lengkap"), tanda tangan Pengirim/Kurir – Penerima (Staf Gudang) – Mengetahui (Admin/Owner) |
 | **Surat Jalan** | `print.delivery&id=` | detail surat jalan (`deliveries.show`) | judul **SURAT JALAN / BUKTI PENGIRIMAN BARANG**, No. SJ, tanggal kirim, invoice referensi, buyer & alamat kirim, supir & kendaraan, tabel **qty dikirim tanpa harga jual**, catatan "Barang telah diterima dalam kondisi baik dan cukup", tanda tangan Bagian Gudang – Supir/Kurir – Penerima (Buyer) |
 
-Selain halaman cetak khusus, halaman detail (invoice, GRN, surat jalan, penyesuaian stok, kartu stok) juga bisa dicetak langsung lewat `window.print()` — sidebar & header aplikasi disembunyikan otomatis saat dicetak.
+Selain halaman cetak khusus, halaman detail (invoice, Penerimaan Barang, surat jalan, penyesuaian stok, kartu stok) juga bisa dicetak langsung lewat `window.print()` — sidebar & header aplikasi disembunyikan otomatis saat dicetak.
 
 ## 9. Laporan & Ekspor CSV
 
@@ -127,7 +127,7 @@ Menu *Laporan* (`reports`) memiliki 6 tab dengan **filter periode global** (Bula
 | **Hutang** | supplier | `purchases` (`payment_status <> 'paid'`) | Supplier, No. Nota, Tanggal PO, Jatuh Tempo (ditandai "(lewat)"), Total Tagihan, Sisa Hutang, Status + TOTAL |
 | **Piutang** | buyer | `sales` (`payment_status <> 'paid'`) | Buyer, No. Invoice, Tanggal Invoice, Jatuh Tempo, Total Tagihan, Sisa Piutang, Status + TOTAL |
 | **Kas** | — (periode) | `cash_transactions` | Saldo Awal Periode (saldo sebelum tanggal awal), tiap transaksi: Tanggal, Keterangan, Kategori, Kas Masuk, Kas Keluar, **Saldo Akhir** berjalan; kartu Saldo Awal / Kas Masuk / Kas Keluar / Saldo Akhir + TOTAL PERIODE |
-| **Stok Barang** | kategori, cari SKU/nama | `products` + `stock_movements` | SKU, Nama, Kategori, Satuan, **Stok Awal** (mutasi sebelum tanggal awal), **Masuk** (GRN/stok awal), **Keluar** (surat jalan), **Koreksi (+)** & **Koreksi (−)** (opname), **Stok Akhir** = awal + masuk − keluar + koreksi; tautan Kartu Stok per barang; kartu ringkasan + TOTAL |
+| **Stok Barang** | kategori, cari SKU/nama | `products` + `stock_movements` | SKU, Nama, Kategori, Satuan, **Stok Awal** (mutasi sebelum tanggal awal), **Masuk** (Penerimaan Barang/stok awal), **Keluar** (surat jalan), **Koreksi (+)** & **Koreksi (−)** (opname), **Stok Akhir** = awal + masuk − keluar + koreksi; tautan Kartu Stok per barang; kartu ringkasan + TOTAL |
 | **Retur** | arah retur (`purchase`/`sale`) | `purchase_returns` + `sale_returns` | Arah (Ke Supplier / Dari Pembeli), No. Retur, Tanggal, Dokumen sumber (PO/Invoice), Pihak (supplier/buyer), Alasan, Nilai Retur, Status; kartu jumlah retur / total nilai / nilai HPP + TOTAL |
 | **Komisi Sales** | sales person | `sales` + `sales_persons` | Kode, Nama, Jumlah Invoice, Omzet Bruto, Retur, Omzet Netto, Dibayar, Dasar Komisi, Rata² Rate, Komisi + TOTAL; bila filter sales person dipilih muncul **rincian per invoice** (Nilai Netto, Dibayar, Dasar, Rate, Komisi) + ringkasan pengaturan komisi aktif |
 
@@ -139,12 +139,12 @@ Menu *Laporan* (`reports`) memiliki 6 tab dengan **filter periode global** (Bula
 ## 10. Dashboard
 
 - **Nilai Persediaan** = Σ(`current_stock` × `buy_price_last`) produk aktif.
-- **PO Menunggu GRN** = jumlah PO berstatus `pending`/`partial` + berapa yang parsial.
+- **PO Menunggu Penerimaan** = jumlah PO berstatus `pending`/`partial` + berapa yang parsial.
 - **Siap Surat Jalan** = jumlah invoice berstatus `pending`/`partial`.
 - **Sisa Piutang & Hutang** = Σ sisa tagihan netto (`total − retur − dibayar`) penjualan + pembelian belum lunas, plus jumlah jatuh tempo ≤ 7 hari.
 - **Retur Bulan Ini** = jumlah nota retur posted (RTS + RTP) & nilainya pada bulan berjalan, dengan tautan ke laporan retur.
 - **Grafik Mutasi 7 Hari** = total qty `in` vs `out` per hari dari `stock_movements`.
-- **Tabel antrean**: 5 mutasi terakhir, PO yang menunggu GRN, invoice yang menunggu SJ/pelunasan.
+- **Tabel antrean**: 5 mutasi terakhir, PO yang menunggu Penerimaan Barang, invoice yang menunggu SJ/pelunasan.
 
 ## 11. Retur (RTS & RTP)
 
@@ -153,7 +153,7 @@ Dua arah retur memakai pola yang sama: **draft → posted → (opsional) void**,
 | Aspek | Retur ke Supplier (RTS) | Retur dari Pembeli (RTP) |
 |---|---|---|
 | Menu | *Retur* → tab **Ke Supplier** (`purchase-returns`) | *Retur* → tab **Dari Pembeli** (`returns`, detail `sale-returns.show`) |
-| Sumber | PO yang sudah diterima (GRN) | Invoice yang sudah dikirim (SJ) |
+| Sumber | PO yang sudah diterima | Invoice yang sudah dikirim (SJ) |
 | Batas qty | qty diterima − qty sudah diretur (posted) | qty dikirim − qty sudah diretur (posted) |
 | Nilai baris | `qty × harga beli` (diskon header PO proporsional) | `qty × harga jual − porsi diskon item − porsi diskon invoice` |
 | Stok saat posting | **keluar** (`purchase_return`) | **masuk** hanya kondisi `good` (`sale_return`); `damaged` tidak menambah stok |

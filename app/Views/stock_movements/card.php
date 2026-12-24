@@ -35,10 +35,10 @@ $filterQuery = array_filter([
     <p class="font-body text-body-md text-light-on-surface-variant">Riwayat mutasi kronologis satu barang dengan saldo berjalan, siap dicetak sebagai bukti kartu stok.</p>
   </div>
   <div class="flex flex-wrap items-center gap-gutter-sm">
-    <button type="button" onclick="window.print()" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
-      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">print</span>
-      <span class="font-label text-label-lg">Cetak</span>
-    </button>
+    <a href="<?= url('print.stock-card', $filterQuery) ?>" target="_blank" rel="noopener" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">picture_as_pdf</span>
+      <span class="font-label text-label-lg">Cetak PDF</span>
+    </a>
     <a href="<?= url('stock-movements', $filterQuery) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
       <span class="font-label text-label-md">Kembali ke Mutasi</span>
@@ -168,7 +168,7 @@ $filterQuery = array_filter([
     </table>
   </div>
   <div class="p-gutter-md border-t border-light-outline-variant font-body text-body-sm text-light-on-surface-variant">
-    Catatan: kolom <strong>Masuk</strong> mencakup mutasi tipe <em>in</em> (GRN, penyesuaian tambah, stok awal); kolom <strong>Keluar</strong> mencakup mutasi tipe <em>out</em> (surat jalan, penyesuaian kurang). Saldo dihitung ulang dari saldo awal.
+    Catatan: kolom <strong>Masuk</strong> mencakup mutasi tipe <em>in</em> (Penerimaan Barang, penyesuaian tambah, stok awal); kolom <strong>Keluar</strong> mencakup mutasi tipe <em>out</em> (surat jalan, penyesuaian kurang). Saldo dihitung ulang dari saldo awal.
   </div>
 </section>
 <?php endif; ?>

@@ -35,7 +35,7 @@ $receivables = $receivables ?? [];
     <?php if (Auth::can('receipts.manage')): ?>
       <a href="<?= url('receipts') ?>" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-secondary text-light-on-secondary hover:opacity-90 transition-opacity duration-state-change">
         <span class="material-symbols-outlined text-[18px]" aria-hidden="true">inventory</span>
-        <span class="font-label text-label-lg">Proses GRN</span>
+        <span class="font-label text-label-lg">Proses Penerimaan</span>
       </a>
     <?php endif; ?>
     <?php if (Auth::can('purchases.manage')): ?>
@@ -67,7 +67,7 @@ $receivables = $receivables ?? [];
 
   <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col justify-between gap-gutter-md">
     <header class="flex items-center justify-between gap-gutter-sm">
-      <span class="font-title text-title-md text-light-on-surface-variant">PO Menunggu GRN</span>
+      <span class="font-title text-title-md text-light-on-surface-variant">PO Menunggu Penerimaan</span>
       <span class="w-9 h-9 rounded-md bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center">
         <span class="material-symbols-outlined text-[20px]" aria-hidden="true">shopping_cart</span>
       </span>
@@ -136,7 +136,7 @@ $receivables = $receivables ?? [];
     <header class="flex flex-wrap items-center justify-between gap-gutter-sm">
       <div>
         <h2 class="font-title text-title-lg text-light-on-surface">Mutasi Stok 7 Hari Terakhir</h2>
-        <p class="font-body text-body-sm text-light-on-surface-variant">Otomatis tercatat dari konfirmasi GRN (IN), Surat Jalan (OUT), &amp; Opname</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Otomatis tercatat dari konfirmasi Penerimaan Barang (IN), Surat Jalan (OUT), &amp; Opname</p>
       </div>
       <div class="flex items-center gap-gutter-md">
         <span class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface">
@@ -223,7 +223,7 @@ $receivables = $receivables ?? [];
         Mutasi Stok (IN/OUT)
       </button>
       <button role="tab" id="tab-pembelian" aria-selected="false" aria-controls="panel-pembelian" type="button" class="tab-btn px-gutter-md py-gutter-xs rounded-full font-label text-label-md">
-        PO &amp; GRN Parsial
+        PO &amp; Penerimaan Parsial
       </button>
       <button role="tab" id="tab-penjualan" aria-selected="false" aria-controls="panel-penjualan" type="button" class="tab-btn px-gutter-md py-gutter-xs rounded-full font-label text-label-md">
         Invoice &amp; Surat Jalan
@@ -247,13 +247,13 @@ $receivables = $receivables ?? [];
       <tbody>
         <?php if ($latestMovements === []): ?>
           <tr>
-            <td colspan="6" class="text-center text-light-on-surface-variant">Belum ada mutasi stok. Mutasi tercatat otomatis dari GRN, Surat Jalan, dan Stock Opname.</td>
+            <td colspan="6" class="text-center text-light-on-surface-variant">Belum ada mutasi stok. Mutasi tercatat otomatis dari Penerimaan Barang, Surat Jalan, dan Stock Opname.</td>
           </tr>
         <?php endif; ?>
         <?php foreach ($latestMovements as $mv): ?>
           <?php
             $typeLabel = match ($mv['reference_type']) {
-                'goods_receipt'  => 'IN · GRN',
+                'goods_receipt'  => 'IN · Terima',
                 'delivery_order' => 'OUT · SURAT JALAN',
                 'adjustment'     => 'OPNAME (' . ($mv['type'] === 'in' ? '+' : '-') . ')',
                 default          => strtoupper((string) $mv['type']),
@@ -274,33 +274,33 @@ $receivables = $receivables ?? [];
     </table>
   </div>
 
-  <!-- Panel 2: PO & GRN parsial -->
+  <!-- Panel 2: PO & Penerimaan parsial -->
   <div role="tabpanel" id="panel-pembelian" aria-labelledby="tab-pembelian" class="tab-panel overflow-x-auto" hidden>
     <table class="data-table">
       <thead>
         <tr>
           <th>No. Purchase Order</th>
           <th>Supplier</th>
-          <th>Status GRN</th>
+          <th>Status Penerimaan</th>
           <th>Status Bayar</th>
           <th>Nilai PO</th>
         </tr>
       </thead>
       <tbody>
         <?php if ($pendingPurchases === []): ?>
-          <tr><td colspan="5" class="text-center text-light-on-surface-variant">Tidak ada PO yang menunggu GRN.</td></tr>
+          <tr><td colspan="5" class="text-center text-light-on-surface-variant">Tidak ada PO yang menunggu Penerimaan Barang.</td></tr>
         <?php endif; ?>
         <?php foreach ($pendingPurchases as $po): ?>
           <?php
             $ordered = (int) $po['qty_ordered'];
             $received = (int) $po['qty_received'];
             $pct = $ordered > 0 ? (int) round($received / $ordered * 100) : 0;
-            $grnLabel = $po['receipt_status'] === 'partial' ? "Diterima {$pct}% (Parsial)" : 'Menunggu GRN';
+            $receiptLabel = $po['receipt_status'] === 'partial' ? "Diterima {$pct}% (Parsial)" : 'Menunggu Penerimaan';
           ?>
           <tr>
             <td class="font-mono text-mono-md"><?= e($po['purchase_no']) ?></td>
             <td><?= e($po['supplier_name']) ?></td>
-            <td><span class="font-label text-label-sm"><?= e($grnLabel) ?></span></td>
+            <td><span class="font-label text-label-sm"><?= e($receiptLabel) ?></span></td>
             <td><?= payment_status_badge($po['payment_status']) ?></td>
             <td class="tabular-nums"><?= rupiah($po['total_amount']) ?></td>
           </tr>

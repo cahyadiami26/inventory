@@ -14,3 +14,7 @@ Thumbs.db
 
 # Dependency (Tailwind CLI untuk build CSS, tidak di-commit)
 node_modules/
+
+# Cache dompdf (font metrics, berkas sementara)
+storage/cache/pdf/*
+!storage/cache/pdf/.gitkeep

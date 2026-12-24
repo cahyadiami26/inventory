@@ -1,6 +1,6 @@
 <?php
 /**
- * Detail Purchase Order: item, status penerimaan, riwayat GRN, hutang & pembayaran.
+ * Detail Purchase Order: item, status penerimaan, riwayat Penerimaan Barang, hutang & pembayaran.
  *
  * @var array $purchase
  * @var array $items
@@ -18,7 +18,7 @@ $receiptBadge = static function (?string $status): string {
     return match ($status) {
         'received' => status_badge('Diterima Lengkap', 'success'),
         'partial'  => status_badge('Parsial', 'warning'),
-        default    => status_badge('Menunggu GRN', 'neutral'),
+        default    => status_badge('Menunggu Penerimaan', 'neutral'),
     };
 };
 $allReceived = $purchase['receipt_status'] === 'received';
@@ -47,7 +47,7 @@ foreach ($items as $it) {
     <?php if ($canReceive && !$allReceived): ?>
       <a href="<?= url('receipts.create', ['purchase_id' => (int) $purchase['id']]) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-secondary text-light-on-secondary hover:opacity-90 transition-opacity duration-state-change">
         <span class="material-symbols-outlined text-[18px]" aria-hidden="true">inventory</span>
-        <span class="font-label text-label-lg">Terima Barang (GRN)</span>
+        <span class="font-label text-label-lg">Terima Barang</span>
       </a>
     <?php endif; ?>
     <?php if ($canManage && $purchase['receipt_status'] === 'pending'): ?>
@@ -142,8 +142,8 @@ foreach ($items as $it) {
 
     <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg flex flex-col">
       <div class="p-gutter-lg border-b border-light-outline-variant">
-        <h2 class="font-title text-title-lg text-light-on-surface">Riwayat Penerimaan Barang (GRN)</h2>
-        <p class="font-body text-body-sm text-light-on-surface-variant">Setiap GRN menambah stok sesuai qty yang diterima.</p>
+        <h2 class="font-title text-title-lg text-light-on-surface">Riwayat Penerimaan Barang</h2>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Setiap Penerimaan Barang menambah stok sesuai qty yang diterima.</p>
       </div>
       <?php if ($receipts === []): ?>
         <p class="p-gutter-lg font-body text-body-md text-light-on-surface-variant">Belum ada penerimaan barang untuk PO ini.</p>
@@ -152,7 +152,7 @@ foreach ($items as $it) {
           <table class="data-table">
             <thead>
               <tr>
-                <th>No. GRN</th>
+                <th>No. Penerimaan</th>
                 <th>Tanggal Terima</th>
                 <th>Diterima Oleh</th>
                 <th class="text-right">Aksi</th>
@@ -165,7 +165,7 @@ foreach ($items as $it) {
                   <td><?= date_id($r['receipt_date']) ?></td>
                   <td><?= e($r['receiver_name'] ?? '-') ?></td>
                   <td class="text-right">
-                    <a href="<?= url('receipts.show', ['id' => (int) $r['id']]) ?>" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-primary hover:bg-light-surface-container-low transition-colors duration-state-change" title="Lihat GRN" aria-label="Lihat GRN <?= e($r['receipt_no']) ?>">
+                    <a href="<?= url('receipts.show', ['id' => (int) $r['id']]) ?>" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-primary hover:bg-light-surface-container-low transition-colors duration-state-change" title="Lihat Penerimaan Barang" aria-label="Lihat Penerimaan Barang <?= e($r['receipt_no']) ?>">
                       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
                     </a>
                   </td>

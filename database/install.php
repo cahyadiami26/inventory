@@ -380,10 +380,10 @@ function installer_seed(PDO $pdo): array
     }
     $pdo->prepare('UPDATE purchases SET subtotal = ?, total_amount = ? WHERE id = ?')->execute([$subtotal1, $subtotal1, $purchase1]);
 
-    // GRN penuh untuk PO1
-    $grn1 = $sequence($pdo, 'GRN', $period);
+    // Penerimaan Barang penuh untuk PO1
+    $receiptNo1 = $sequence($pdo, 'PB', $period);
     $pdo->prepare('INSERT INTO goods_receipts (receipt_no, purchase_id, receipt_date, received_by, notes) VALUES (?, ?, ?, ?, ?)')
-        ->execute([$grn1, $purchase1, $today, $userId, 'Penerimaan lengkap']);
+        ->execute([$receiptNo1, $purchase1, $today, $userId, 'Penerimaan lengkap']);
     $receipt1 = (int) $pdo->lastInsertId();
     foreach ($itemIds1 as $sku => $it) {
         $pdo->prepare('INSERT INTO goods_receipt_items (receipt_id, purchase_item_id, product_id, qty_received) VALUES (?, ?, ?, ?)')
@@ -393,7 +393,7 @@ function installer_seed(PDO $pdo): array
         $before = (int) $pdo->query('SELECT current_stock FROM products WHERE id = ' . (int) $productIds[$sku])->fetchColumn();
         $after = $before + $it['qty'];
         $pdo->prepare('INSERT INTO stock_movements (product_id, movement_date, type, qty, stock_before, stock_after, reference_type, reference_id, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$productIds[$sku], $today . ' 09:00:00', 'in', $it['qty'], $before, $after, 'goods_receipt', $receipt1, 'GRN ' . $grn1, $userId]);
+            ->execute([$productIds[$sku], $today . ' 09:00:00', 'in', $it['qty'], $before, $after, 'goods_receipt', $receipt1, 'Penerimaan Barang ' . $receiptNo1, $userId]);
         $pdo->prepare('UPDATE products SET current_stock = ?, buy_price_last = ? WHERE id = ?')->execute([$after, $it['price'], $productIds[$sku]]);
     }
     $pdo->prepare("UPDATE purchases SET receipt_status = 'received' WHERE id = ?")->execute([$purchase1]);

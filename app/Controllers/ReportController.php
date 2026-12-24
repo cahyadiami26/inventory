@@ -19,6 +19,7 @@ use App\Models\SalesPerson;
 use App\Models\Supplier;
 use App\Services\CommissionService;
 use App\Services\ActivityLogger;
+use App\Services\PrintDocument;
 
 /**
  * Modul Laporan (Batch 6): Pembelian, Penjualan, Hutang, Piutang, Kas, Stok Barang.
@@ -61,7 +62,49 @@ final class ReportController extends Controller
         [$tab, $filters, $range] = $this->resolveContext($request);
         $data = $this->buildData($tab, $filters, $range);
 
-        [$headers, $rows] = match ($tab) {
+        [$headers, $rows] = $this->tableData($tab, $data);
+
+        ActivityLogger::log('report.export', 'Ekspor CSV laporan ' . self::TABS[$tab]['label'] . ' (' . $range['label'] . ')');
+        $filename = 'laporan-' . $tab . '-' . $range['slug'] . '.csv';
+        Csv::download($filename, $headers, $rows);
+    }
+
+    /** Cetak laporan aktif sebagai PDF (dompdf) dengan toolbar pratinjau. */
+    public function printReport(Request $request): void
+    {
+        [$tab, $filters, $range] = $this->resolveContext($request);
+        $data = $this->buildData($tab, $filters, $range);
+        [$headers, $rows] = $this->tableData($tab, $data);
+        $params = $this->printParams($request);
+
+        ActivityLogger::log('report.print', 'Cetak laporan ' . self::TABS[$tab]['label'] . ' (' . $range['label'] . ')');
+
+        PrintDocument::serve($request, [
+            'view' => 'print/pdf/report',
+            'data' => [
+                'title' => 'Laporan ' . self::TABS[$tab]['label'],
+                'period' => $range['label'],
+                'headers' => $headers,
+                'rows' => $rows,
+                'rowCount' => count($rows),
+            ],
+            'documentTitle' => 'Laporan ' . self::TABS[$tab]['label'],
+            'filename' => 'Laporan-' . $tab . '-' . $range['slug'],
+            'previewRoute' => 'print.report',
+            'params' => $params,
+            'backUrl' => url('reports', $params),
+            'orientation' => count($headers) > 7 ? 'landscape' : 'portrait',
+        ]);
+    }
+
+    /**
+     * Header & baris tabel laporan (dipakai ekspor CSV dan cetak PDF).
+     *
+     * @return array{0:array<int,string>,1:array<int,array<int,mixed>>}
+     */
+    private function tableData(string $tab, array $data): array
+    {
+        return match ($tab) {
             'purchases'   => $this->csvPurchases($data['rows']),
             'sales'       => $this->csvSales($data['rows']),
             'payables'    => $this->csvPayables($data['rows']),
@@ -72,10 +115,23 @@ final class ReportController extends Controller
             'commissions' => $this->csvCommissions($data['rows']),
             default       => [[], []],
         };
+    }
 
-        ActivityLogger::log('report.export', 'Ekspor CSV laporan ' . self::TABS[$tab]['label'] . ' (' . $range['label'] . ')');
-        $filename = 'laporan-' . $tab . '-' . $range['slug'] . '.csv';
-        Csv::download($filename, $headers, $rows);
+    /**
+     * Query string yang aman untuk pratinjau/tautan cetak laporan.
+     *
+     * @return array<string,mixed>
+     */
+    private function printParams(Request $request): array
+    {
+        $params = [];
+        foreach (['tab', 'period', 'month', 'year', 'date_from', 'date_to', 'supplier_id', 'buyer_id', 'category_id', 'q', 'direction', 'sales_person_id'] as $key) {
+            $value = $request->input($key);
+            if ($value !== null && $value !== '') {
+                $params[$key] = $value;
+            }
+        }
+        return $params;
     }
 
     /**

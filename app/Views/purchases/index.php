@@ -53,7 +53,7 @@ $receiptBadge = static function (?string $status): string {
     return match ($status) {
         'received' => status_badge('Diterima Lengkap', 'success'),
         'partial'  => status_badge('Parsial', 'warning'),
-        default    => status_badge('Menunggu GRN', 'neutral'),
+        default    => status_badge('Menunggu Penerimaan', 'neutral'),
     };
 };
 $filterQuery = array_filter([
@@ -67,12 +67,12 @@ $tabQuery = $filterQuery;
 <div class="flex flex-wrap items-center justify-between gap-gutter-md">
   <div class="flex flex-col gap-gutter-xs">
     <h1 class="font-headline text-headline-lg text-light-on-surface">Purchase Order</h1>
-    <p class="font-body text-body-md text-light-on-surface-variant">Catat pesanan ke supplier. <strong>Stok belum bertambah</strong> sampai barang diterima lewat Penerimaan Barang (GRN).</p>
+    <p class="font-body text-body-md text-light-on-surface-variant">Catat pesanan ke supplier. <strong>Stok belum bertambah</strong> sampai barang diterima lewat Penerimaan Barang.</p>
   </div>
   <div class="flex flex-wrap items-center gap-gutter-sm">
     <a href="<?= url('receipts') ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
       <span class="material-symbols-outlined text-[18px] text-light-secondary" aria-hidden="true">inventory</span>
-      <span class="font-label text-label-md">Daftar GRN</span>
+      <span class="font-label text-label-md">Daftar Penerimaan</span>
     </a>
     <a href="<?= url('payments', ['tab' => 'purchase']) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
       <span class="material-symbols-outlined text-[18px] text-warning" aria-hidden="true">account_balance_wallet</span>
@@ -225,10 +225,10 @@ $tabQuery = $filterQuery;
         </select>
       </div>
       <div class="min-w-[150px]">
-        <label class="label-base" for="f-grn">Status GRN</label>
-        <select class="select-base" id="f-grn" name="receipt_status">
+        <label class="label-base" for="f-receipt">Status Penerimaan</label>
+        <select class="select-base" id="f-receipt" name="receipt_status">
           <option value="">Semua status</option>
-          <option value="pending"<?= selected('pending', $receiptStatus) ?>>Menunggu GRN</option>
+          <option value="pending"<?= selected('pending', $receiptStatus) ?>>Menunggu Penerimaan</option>
           <option value="partial"<?= selected('partial', $receiptStatus) ?>>Parsial</option>
           <option value="received"<?= selected('received', $receiptStatus) ?>>Diterima lengkap</option>
         </select>
@@ -260,7 +260,7 @@ $tabQuery = $filterQuery;
           <th>Tanggal</th>
           <th>Supplier</th>
           <th>Jatuh Tempo</th>
-          <th>Status GRN</th>
+          <th>Status Penerimaan</th>
           <th>Status Bayar</th>
           <?php if ($showCost): ?>
           <th class="text-right">Total</th>
@@ -298,7 +298,7 @@ $tabQuery = $filterQuery;
                 </a>
               <?php endif; ?>
               <?php if (\App\Core\Auth::can('receipts.manage') && $p['receipt_status'] !== 'received'): ?>
-                <a href="<?= url('receipts.create', ['purchase_id' => (int) $p['id']]) ?>" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-secondary hover:bg-light-secondary-container transition-colors duration-state-change" title="Terima barang (GRN)" aria-label="Terima barang PO <?= e($p['purchase_no']) ?>">
+                <a href="<?= url('receipts.create', ['purchase_id' => (int) $p['id']]) ?>" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-secondary hover:bg-light-secondary-container transition-colors duration-state-change" title="Terima barang" aria-label="Terima barang PO <?= e($p['purchase_no']) ?>">
                   <span class="material-symbols-outlined text-[18px]" aria-hidden="true">inventory</span>
                 </a>
               <?php endif; ?>

@@ -19,7 +19,7 @@ $oldQty = is_array($old['qty_received'] ?? null) ? $old['qty_received'] : [];
       <span class="text-light-on-surface">Proses Penerimaan</span>
     </nav>
     <h1 class="font-headline text-headline-lg text-light-on-surface">Proses Penerimaan Barang</h1>
-    <p class="font-body text-body-md text-light-on-surface-variant">Isi qty yang benar-benar tiba. Boleh sebagian dulu (parsial) — sisa otomatis bisa diterima lewat GRN berikutnya.</p>
+    <p class="font-body text-body-md text-light-on-surface-variant">Isi qty yang benar-benar tiba. Boleh sebagian dulu (parsial) — sisa otomatis bisa diterima lewat Penerimaan Barang berikutnya.</p>
   </div>
 </div>
 
@@ -37,7 +37,7 @@ $oldQty = is_array($old['qty_received'] ?? null) ? $old['qty_received'] : [];
             <span class="font-body text-body-sm text-light-on-surface-variant"><?= e($op['supplier_name']) ?> · <?= date_id($op['purchase_date']) ?></span>
           </div>
           <div class="flex items-center gap-gutter-sm">
-            <?= $op['receipt_status'] === 'partial' ? status_badge('Parsial', 'warning') : status_badge('Menunggu GRN', 'neutral') ?>
+            <?= $op['receipt_status'] === 'partial' ? status_badge('Parsial', 'warning') : status_badge('Menunggu Penerimaan', 'neutral') ?>
             <a href="<?= url('receipts.create', ['purchase_id' => (int) $op['id']]) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">inventory</span>
               <span class="font-label text-label-md">Terima Barang</span>
@@ -53,14 +53,14 @@ $oldQty = is_array($old['qty_received'] ?? null) ? $old['qty_received'] : [];
   <section class="bg-light-secondary-container border border-light-outline-variant rounded-lg p-gutter-lg flex flex-wrap items-center justify-between gap-gutter-md">
     <div class="flex flex-col gap-gutter-xs">
       <h2 class="font-title text-title-lg text-light-on-secondary-container">PO <?= e($purchase['purchase_no']) ?> sudah diterima lengkap</h2>
-      <p class="font-body text-body-md text-light-on-secondary-container">Semua item pada PO ini sudah diterima lewat GRN. Tidak ada sisa yang perlu diterima.</p>
+      <p class="font-body text-body-md text-light-on-secondary-container">Semua item pada PO ini sudah diterima lewat Penerimaan Barang. Tidak ada sisa yang perlu diterima.</p>
     </div>
     <div class="flex flex-wrap items-center gap-gutter-sm">
       <a href="<?= url('purchases.show', ['id' => (int) $purchase['id']]) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
         <span class="font-label text-label-lg">Lihat Detail PO</span>
       </a>
       <a href="<?= url('receipts') ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
-        <span class="font-label text-label-md">Daftar GRN</span>
+        <span class="font-label text-label-md">Daftar Penerimaan</span>
       </a>
     </div>
   </section>
@@ -69,7 +69,7 @@ $oldQty = is_array($old['qty_received'] ?? null) ? $old['qty_received'] : [];
   $receiptBg = static fn (?string $status): string => match ($status) {
       'received' => status_badge('Diterima Lengkap', 'success'),
       'partial'  => status_badge('Parsial', 'warning'),
-      default    => status_badge('Menunggu GRN', 'neutral'),
+      default    => status_badge('Menunggu Penerimaan', 'neutral'),
   };
 ?>
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-gutter-lg">
@@ -173,7 +173,7 @@ $oldQty = is_array($old['qty_received'] ?? null) ? $old['qty_received'] : [];
       <li>Baris yang qty-nya 0 tidak menambah stok.</li>
     </ul>
     <div class="pt-gutter-sm border-t border-light-outline-variant font-body text-body-sm text-light-on-surface-variant">
-      Nomor GRN dibuat otomatis dengan format <span class="font-mono text-mono-sm">GRN-YYYYMM-XXX</span>.
+      Nomor Penerimaan Barang dibuat otomatis dengan format <span class="font-mono text-mono-sm">PB-YYYYMM-XXX</span>.
     </div>
   </aside>
 </div>

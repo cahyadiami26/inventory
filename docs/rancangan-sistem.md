@@ -20,7 +20,7 @@ Agar data stok dan keuangan selalu sinkron (mencegah *double update*), sistem me
 ### A. Alur Pembelian & Barang Masuk
 
 1. **Purchase Order / Nota Pembelian (`purchases`):** Mencatat pesanan ke supplier, harga beli, dan status pembayaran awal. *Tahap ini belum menambah stok* (kecuali untuk pembelian tunai langsung terima).
-2. **Penerimaan Barang (`goods_receipts`):** Mencatat barang fisik yang benar-benar tiba (bisa sekaligus atau bertahap/parsial dari satu nota pembelian) serta mencetak **Bukti Penerimaan Barang (GRN)**.
+2. **Penerimaan Barang (`goods_receipts`):** Mencatat barang fisik yang benar-benar tiba (bisa sekaligus atau bertahap/parsial dari satu nota pembelian) serta mencetak **Bukti Penerimaan Barang**.
 3. **Mutasi Stok (`stock_movements`):** Begitu penerimaan barang dikonfirmasi, sistem otomatis mencatat kartu stok tipe `IN` dan menambah `current_stock` pada tabel barang.
 4. **Hutang & Pembayaran (`payments`):** Jika belum lunas, sisa tagihan otomatis tercatat sebagai **Hutang Usaha**. Setiap pembayaran DP atau cicilan akan mengurangi sisa hutang hingga status menjadi `LUNAS`.
 
@@ -103,12 +103,12 @@ Sistem menyediakan template cetak terpisah yang dapat langsung dicetak menggunak
 ### A. Invoice Penjualan
 * Memuat kop perusahaan, No. Invoice, data buyer, daftar barang, harga satuan, diskon, total tagihan, jumlah yang sudah dibayar (DP/cicilan), dan sisa tagihan.
 
-### B. Bukti Penerimaan Barang (*Goods Receipt Note / GRN*)
+### B. Bukti Penerimaan Barang (*Goods Receipt Note*)
 Diterbitkan setiap kali barang dari supplier tiba (penuh maupun parsial).
 * **Sumber Data:** `goods_receipts` + `goods_receipt_items` + `purchases` + `suppliers` + `users` (`received_by`).
 * **Isi Dokumen Cetak:**
   * Kop Perusahaan & Judul: **BUKTI PENERIMAAN BARANG**
-  * Nomor Bukti Terima (contoh: `GRN-202612-001`), Tanggal Terima, & No. Nota Pembelian Referensi (`PO/Pembelian`)
+  * Nomor Bukti Terima (contoh: `PB-202612-001`), Tanggal Terima, & No. Nota Pembelian Referensi (`PO/Pembelian`)
   * Informasi Supplier (Nama, Alamat, Telp)
   * Tabel Barang: No, SKU/Kode, Nama Barang, Satuan, Qty Dipesan, **Qty Diterima Sekarang**, Kondisi/Keterangan
   * Kolom Tanda Tangan: **Pengirim/Kurir**, **Penerima (Staf Gudang)**, dan **Mengetahui (Admin/Owner)**

@@ -23,10 +23,10 @@ $company = company_info();
     <p class="font-body text-body-md text-light-on-surface-variant">Bukti penyesuaian stok. Perubahan stok sudah tercatat di kartu stok.</p>
   </div>
   <div class="flex flex-wrap items-center gap-gutter-sm">
-    <button type="button" onclick="window.print()" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
-      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">print</span>
-      <span class="font-label text-label-lg">Cetak</span>
-    </button>
+    <a href="<?= url('print.stock-adjustment', ['id' => (int) $adjustment['id']]) ?>" target="_blank" rel="noopener" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">picture_as_pdf</span>
+      <span class="font-label text-label-lg">Cetak PDF</span>
+    </a>
     <a href="<?= url('stock-movements.card', ['product_id' => (int) $adjustment['product_id']]) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu_book</span>
       <span class="font-label text-label-md">Kartu Stok Barang</span>

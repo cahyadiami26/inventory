@@ -35,7 +35,7 @@ final class StockMovement
     public static function referenceLabel(?string $referenceType): string
     {
         return match ($referenceType) {
-            'goods_receipt'  => 'Penerimaan (GRN)',
+            'goods_receipt'  => 'Penerimaan Barang',
             'delivery_order' => 'Surat Jalan',
             'purchase_return' => 'Retur ke Supplier',
             'sale_return'    => 'Retur dari Pembeli',

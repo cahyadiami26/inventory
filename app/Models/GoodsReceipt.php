@@ -147,7 +147,7 @@ final class GoodsReceipt
                 throw new \RuntimeException('Isi minimal satu kuantitas barang yang diterima.');
             }
 
-            $receiptNo = NumberSequence::next('GRN', $receiptDate);
+            $receiptNo = NumberSequence::next('PB', $receiptDate);
             $receiptId = Database::insert('goods_receipts', [
                 'receipt_no'   => $receiptNo,
                 'purchase_id'  => $purchaseId,

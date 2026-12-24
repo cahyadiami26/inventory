@@ -42,13 +42,55 @@ final class SettingsController extends Controller
         ]);
     }
 
+    /**
+     * Simpan identitas perusahaan saja.
+     *
+     * Route lama `settings.update` tetap dipertahankan sebagai alias agar
+     * bookmark/form lama tidak rusak, tetapi kini hanya menyentuh key
+     * `company_*` — pengaturan komisi tidak ikut ter-reset.
+     */
     public function update(Request $request): void
+    {
+        $this->updateCompany($request);
+    }
+
+    /** Simpan identitas perusahaan (nama, alamat, telepon, email). */
+    public function updateCompany(Request $request): void
     {
         $data = [
             'company_name'    => $request->str('company_name'),
             'company_address' => $request->str('company_address'),
             'company_phone'   => $request->str('company_phone'),
             'company_email'   => $request->str('company_email'),
+        ];
+        $errors = Validator::validate($data, [
+            'company_name'    => 'required|max:150',
+            'company_address' => 'max:500',
+            'company_phone'   => 'max:50',
+            'company_email'   => 'email|max:100',
+        ]);
+        if ($errors !== []) {
+            Response::redirectWithErrors('settings', [], $data, $errors);
+        }
+
+        try {
+            Setting::putMany($data);
+        } catch (\Throwable $e) {
+            error_log('[settings] Gagal menyimpan identitas perusahaan: ' . $e->getMessage());
+            Response::redirectWithErrors('settings', [], $data, [
+                'company_name' => 'Identitas perusahaan gagal disimpan. Periksa koneksi database lalu coba lagi.',
+            ]);
+        }
+
+        ActivityLogger::log('settings.update', 'Ubah identitas perusahaan');
+        $this->flash('success', 'Identitas perusahaan berhasil disimpan dan dipakai pada kop semua dokumen cetak.');
+        $this->redirectRoute('settings');
+    }
+
+    /** Simpan pengaturan komisi sales (tanpa mengubah identitas perusahaan). */
+    public function updateCommission(Request $request): void
+    {
+        $data = [
             'commission_enabled' => $request->bool('commission_enabled') ? '1' : '0',
             'commission_mode' => $request->str('commission_mode', 'cash'),
             'commission_rate_default' => $request->str('commission_rate_default', '2'),
@@ -59,10 +101,6 @@ final class SettingsController extends Controller
             'commission_min_payout' => $request->str('commission_min_payout', '0'),
         ];
         $errors = Validator::validate($data, [
-            'company_name'    => 'required|max:150',
-            'company_address' => 'max:500',
-            'company_phone'   => 'max:50',
-            'company_email'   => 'email|max:100',
             'commission_mode' => 'required|in:cash,accrual,on_paid,per_invoice,per_invoice_fixed',
             'commission_base' => 'required|in:net,gross',
         ]);
@@ -79,11 +117,20 @@ final class SettingsController extends Controller
             $errors['commission_min_payout'] = 'Minimum payout tidak valid.';
         }
         if ($errors !== []) {
-            Response::redirectWithErrors('settings', [], $data, $errors);
+            Response::redirectWithErrors('settings', ['komisi' => 1], $data, $errors);
         }
-        Setting::putMany($data);
-        ActivityLogger::log('settings.update', 'Ubah pengaturan perusahaan');
-        $this->flash('success', 'Pengaturan perusahaan berhasil disimpan.');
+
+        try {
+            Setting::putMany($data);
+        } catch (\Throwable $e) {
+            error_log('[settings] Gagal menyimpan pengaturan komisi: ' . $e->getMessage());
+            Response::redirectWithErrors('settings', ['komisi' => 1], $data, [
+                'commission_mode' => 'Pengaturan komisi gagal disimpan. Periksa koneksi database lalu coba lagi.',
+            ]);
+        }
+
+        ActivityLogger::log('settings.update', 'Ubah pengaturan komisi sales');
+        $this->flash('success', 'Pengaturan komisi sales berhasil disimpan.');
         $this->redirectRoute('settings');
     }
 }

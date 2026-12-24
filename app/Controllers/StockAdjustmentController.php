@@ -6,12 +6,14 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Controller;
+use App\Core\Database;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\Validator;
 use App\Models\Product;
 use App\Models\StockAdjustment;
 use App\Services\ActivityLogger;
+use App\Services\PrintDocument;
 
 final class StockAdjustmentController extends Controller
 {
@@ -90,6 +92,32 @@ final class StockAdjustmentController extends Controller
                 . num_id($result['stock_before']) . ' → ' . num_id($result['stock_after']) . '.'
         );
         $this->redirectRoute('stock-adjustments.show', ['id' => $result['adjustment_id']]);
+    }
+
+    /** Cetak bukti penyesuaian stok sebagai PDF (dompdf) dengan pratinjau. */
+    public function printPdf(Request $request): void
+    {
+        $id = $request->int('id');
+        $adjustment = StockAdjustment::find($id);
+        if ($adjustment === null) {
+            $this->flash('error', 'Dokumen penyesuaian stok tidak ditemukan.');
+            $this->redirectRoute('stock-adjustments');
+        }
+
+        $movement = Database::fetch(
+            "SELECT stock_before, stock_after FROM stock_movements WHERE reference_type = 'adjustment' AND reference_id = ? LIMIT 1",
+            [$id]
+        );
+
+        PrintDocument::serve($request, [
+            'view' => 'print/pdf/stock-adjustment',
+            'data' => ['adjustment' => $adjustment, 'movement' => $movement],
+            'documentTitle' => 'Penyesuaian Stok ' . $adjustment['adjustment_no'],
+            'filename' => 'Penyesuaian-Stok-' . $adjustment['adjustment_no'],
+            'previewRoute' => 'print.stock-adjustment',
+            'params' => ['id' => $id],
+            'backUrl' => url('stock-adjustments.show', ['id' => $id]),
+        ]);
     }
 
     public function show(Request $request): void

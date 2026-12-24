@@ -196,8 +196,8 @@ CREATE TABLE IF NOT EXISTS `goods_receipt_items` (
   `product_id` BIGINT UNSIGNED NOT NULL,
   `qty_received` INT NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
-  KEY `idx_grn_items_receipt` (`receipt_id`),
-  KEY `idx_grn_items_purchase_item` (`purchase_item_id`),
+  KEY `idx_penerimaan_items_receipt` (`receipt_id`),
+  KEY `idx_penerimaan_items_purchase_item` (`purchase_item_id`),
   FOREIGN KEY (`receipt_id`) REFERENCES `goods_receipts` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   FOREIGN KEY (`purchase_item_id`) REFERENCES `purchase_items` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE

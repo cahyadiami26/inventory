@@ -81,9 +81,11 @@ return [
 
     'settings' => ['methods' => ['GET'], 'handler' => [SettingsController::class, 'index'], 'perm' => 'settings.manage'],
     'settings.update' => ['methods' => ['POST'], 'handler' => [SettingsController::class, 'update'], 'perm' => 'settings.manage'],
+    'settings.company' => ['methods' => ['POST'], 'handler' => [SettingsController::class, 'updateCompany'], 'perm' => 'settings.manage'],
+    'settings.commission' => ['methods' => ['POST'], 'handler' => [SettingsController::class, 'updateCommission'], 'perm' => 'settings.manage'],
 
     // ------------------------------------------------------------------
-    // Pembelian, Penerimaan Barang (GRN), Hutang & Pembayaran (Batch 3)
+    // Pembelian, Penerimaan Barang, Hutang & Pembayaran (Batch 3)
     // ------------------------------------------------------------------
     'purchases' => ['methods' => ['GET'], 'handler' => [PurchaseController::class, 'index'], 'perm' => 'purchases.view'],
     'purchases.store' => ['methods' => ['POST'], 'handler' => [PurchaseController::class, 'store'], 'perm' => 'purchases.manage'],
@@ -131,7 +133,10 @@ return [
     // Dokumen Cetak A4 & Laporan (Batch 6)
     // ------------------------------------------------------------------
     'print.invoice' => ['methods' => ['GET'], 'handler' => [PrintController::class, 'invoice'], 'perm' => 'sales.view'],
-    'print.grn' => ['methods' => ['GET'], 'handler' => [PrintController::class, 'grn'], 'perm' => 'receipts.view'],
+    'print.receipt' => ['methods' => ['GET'], 'handler' => [PrintController::class, 'receipt'], 'perm' => 'receipts.view'],
+    'print.report' => ['methods' => ['GET'], 'handler' => [ReportController::class, 'printReport']],
+    'print.stock-card' => ['methods' => ['GET'], 'handler' => [StockMovementController::class, 'printCard'], 'perm' => 'stock.view'],
+    'print.stock-adjustment' => ['methods' => ['GET'], 'handler' => [StockAdjustmentController::class, 'printPdf'], 'perm' => 'stock.view'],
     'print.delivery' => ['methods' => ['GET'], 'handler' => [PrintController::class, 'delivery'], 'perm' => 'deliveries.view'],
 
     'reports' => ['methods' => ['GET'], 'handler' => [ReportController::class, 'index'], 'perm' => ['reports.view', 'reports.sales', 'reports.stock', 'reports.returns', 'commissions.view']],

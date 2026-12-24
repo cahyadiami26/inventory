@@ -40,10 +40,10 @@ $backQuery = array_filter(array_merge(['tab' => $tab], $exportQuery), static fn 
     <p class="font-body text-body-md text-light-on-surface-variant">Laporan pembelian, penjualan, hutang, piutang, kas, dan stok barang dengan filter periode — siap dicetak A4 dan diekspor ke CSV.</p>
   </div>
   <div class="flex flex-wrap items-center gap-gutter-sm no-print">
-    <button type="button" onclick="window.print()" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
-      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">print</span>
-      <span class="font-label text-label-lg">Cetak</span>
-    </button>
+    <a href="<?= url('print.report', $exportQuery) ?>" target="_blank" rel="noopener" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">picture_as_pdf</span>
+      <span class="font-label text-label-lg">Cetak PDF</span>
+    </a>
     <a href="<?= url('reports.export', $exportQuery) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-secondary text-light-on-secondary hover:opacity-90 transition-opacity duration-state-change">
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
       <span class="font-label text-label-lg">Ekspor CSV</span>

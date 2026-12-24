@@ -138,7 +138,7 @@ final class PurchaseController extends Controller
         $id = Purchase::create($data, $items, Auth::id());
         $purchase = Purchase::find($id);
         ActivityLogger::log('purchase.create', 'Buat PO ' . ($purchase['purchase_no'] ?? '#' . $id) . ' total ' . rupiah($purchase['total_amount'] ?? 0));
-        $this->flash('success', 'Purchase Order ' . ($purchase['purchase_no'] ?? '') . ' berhasil dibuat. Stok belum bertambah — proses lewat Penerimaan Barang (GRN) saat barang tiba.');
+        $this->flash('success', 'Purchase Order ' . ($purchase['purchase_no'] ?? '') . ' berhasil dibuat. Stok belum bertambah — proses lewat Penerimaan Barang saat barang tiba.');
         $this->redirectRoute('purchases.show', ['id' => $id]);
     }
 

@@ -1,6 +1,6 @@
 <?php
 /**
- * Detail / bukti penerimaan barang (GRN).
+ * Detail / bukti penerimaan barang.
  *
  * @var array $receipt
  * @var array $items
@@ -21,9 +21,9 @@ foreach ($items as $it) {
     <p class="font-body text-body-md text-light-on-surface-variant">Bukti penerimaan barang dari supplier. Stok sudah bertambah otomatis.</p>
   </div>
   <div class="flex flex-wrap items-center gap-gutter-sm no-print">
-    <a href="<?= url('print.grn', ['id' => (int) $receipt['id']]) ?>" target="_blank" rel="noopener" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+    <a href="<?= url('print.receipt', ['id' => (int) $receipt['id']]) ?>" target="_blank" rel="noopener" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">print</span>
-      <span class="font-label text-label-lg">Cetak GRN</span>
+      <span class="font-label text-label-lg">Cetak Penerimaan Barang</span>
     </a>
     <a href="<?= url('purchases.show', ['id' => (int) $receipt['purchase_id']]) ?>" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">shopping_cart</span>
@@ -64,7 +64,7 @@ foreach ($items as $it) {
 <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg flex flex-col">
   <div class="p-gutter-lg border-b border-light-outline-variant">
     <h2 class="font-title text-title-lg text-light-on-surface">Barang Diterima</h2>
-    <p class="font-body text-body-sm text-light-on-surface-variant">Total <?= num_id($totalQty) ?> unit pada GRN ini</p>
+    <p class="font-body text-body-sm text-light-on-surface-variant">Total <?= num_id($totalQty) ?> unit pada Penerimaan Barang ini</p>
   </div>
   <div class="overflow-x-auto">
     <table class="data-table">
@@ -72,7 +72,7 @@ foreach ($items as $it) {
         <tr>
           <th>Barang</th>
           <th class="text-right">Qty Pesan (PO)</th>
-          <th class="text-right">Qty Diterima (GRN ini)</th>
+          <th class="text-right">Qty Diterima (dokumen ini)</th>
           <th class="text-right">Total Diterima s/d Sekarang</th>
           <th class="text-right">Sisa Pesanan</th>
         </tr>
