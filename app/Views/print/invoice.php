@@ -54,7 +54,7 @@ $remaining = max(0.0, (float) $sale['total_amount'] - (float) $sale['paid_amount
           <th class="text-right">Qty</th>
           <th>Satuan</th>
           <th class="text-right">Harga Satuan</th>
-          <th class="text-right">Diskon</th>
+          <th class="text-right">Diskon / Unit</th>
           <th class="text-right">Subtotal</th>
         </tr>
       </thead>
@@ -67,7 +67,8 @@ $remaining = max(0.0, (float) $sale['total_amount'] - (float) $sale['paid_amount
             <td class="text-right tabular-nums"><?= num_id($it['qty']) ?></td>
             <td><?= e($it['unit_symbol'] ?? '') ?></td>
             <td class="text-right tabular-nums"><?= rupiah($it['unit_price']) ?></td>
-            <td class="text-right tabular-nums"><?= (float) ($it['discount'] ?? 0) > 0 ? rupiah($it['discount']) : '-' ?></td>
+            <?php $unitDiscount = \App\Models\Sale::unitDiscount($it); ?>
+            <td class="text-right tabular-nums"><?= $unitDiscount > 0 ? rupiah($unitDiscount) : '-' ?></td>
             <td class="text-right tabular-nums"><?= rupiah($it['subtotal']) ?></td>
           </tr>
         <?php endforeach; ?>

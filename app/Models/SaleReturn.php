@@ -195,9 +195,8 @@ final class SaleReturn
                 }
 
                 $gross = $qty * (float) $row['unit_price'];
-                $lineDiscount = (int) $row['qty'] > 0
-                    ? $qty * ((float) $row['discount'] / (int) $row['qty'])
-                    : 0.0;
+                // Diskon baris = diskon per satuan × qty yang diretur.
+                $lineDiscount = $qty * Sale::unitDiscount($row);
                 $netLine = $gross - $lineDiscount;
                 $baseNet = (float) $sale['subtotal'] - (float) $sale['item_discount'];
                 $globalShare = $baseNet > 0 ? (float) $sale['discount'] * ($netLine / $baseNet) : 0.0;

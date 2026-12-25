@@ -98,7 +98,7 @@ foreach ($buyers as $b) {
   <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
     <div class="flex flex-col gap-gutter-xs">
       <h2 class="font-title text-title-lg text-light-on-surface"><?= $editing ? 'Ubah Invoice' : 'Buat Invoice Baru' ?></h2>
-      <p class="font-body text-body-sm text-light-on-surface-variant">No. invoice dibuat otomatis saat disimpan (format INV-YYYYMM-XXX). Tipe buyer menentukan harga default (retail / grosir).</p>
+      <p class="font-body text-body-sm text-light-on-surface-variant">No. invoice dibuat otomatis saat disimpan (format INV-YYYYMM-XXX). Tipe buyer menentukan harga default (retail / grosir). Diskon item diisi <strong>per satuan</strong> — potongan mengurangi harga satuan lebih dulu, baru dikalikan qty.</p>
     </div>
     <?php if ($editing): ?>
       <a href="<?= url('sales') ?>" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary">
@@ -192,7 +192,7 @@ foreach ($buyers as $b) {
               <th style="min-width: 260px;">Barang</th>
               <th style="width: 110px;">Qty</th>
               <th style="width: 170px;">Harga Satuan</th>
-              <th style="width: 150px;">Diskon Item (Rp)</th>
+              <th style="width: 160px;">Diskon / Unit (Rp)</th>
               <th style="width: 160px;" class="text-right">Subtotal</th>
               <th style="width: 56px;"></th>
             </tr>
@@ -215,7 +215,7 @@ foreach ($buyers as $b) {
                 </td>
                 <td><input class="input-base item-qty" type="number" min="1" step="1" name="qty[]" value="<?= (int) $it['qty'] ?>" aria-label="Qty"></td>
                 <td><input class="input-base item-price" type="number" min="0" step="1" name="unit_price[]" value="<?= (float) $it['unit_price'] ?>" aria-label="Harga satuan"></td>
-                <td><input class="input-base item-discount" type="number" min="0" step="1" name="discount[]" value="<?= (float) ($it['discount'] ?? 0) ?>" aria-label="Diskon item"></td>
+                <td><input class="input-base item-discount" type="number" min="0" step="1" name="discount[]" value="<?= (float) ($it['discount'] ?? 0) ?>" aria-label="Diskon per satuan" title="Potongan per satuan; mengurangi harga satuan sebelum dikali qty"></td>
                 <td class="text-right tabular-nums item-subtotal">Rp 0</td>
                 <td class="text-right">
                   <button type="button" class="remove-row inline-flex items-center justify-center w-8 h-8 rounded text-light-error hover:bg-light-error-container transition-colors duration-state-change" title="Hapus baris" aria-label="Hapus baris">
@@ -237,7 +237,7 @@ foreach ($buyers as $b) {
       </div>
       <div class="p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
         <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Subtotal</span><span class="tabular-nums" id="sale-subtotal">Rp 0</span></div>
-        <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Diskon Item</span><span class="tabular-nums" id="sale-item-discount">Rp 0</span></div>
+        <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Diskon Item (per unit × qty)</span><span class="tabular-nums" id="sale-item-discount">Rp 0</span></div>
         <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Diskon Invoice</span><span class="tabular-nums" id="sale-discount">Rp 0</span></div>
         <div class="flex items-center justify-between font-title text-title-lg text-light-on-surface border-t border-light-outline-variant pt-gutter-xs"><span>Total Invoice</span><span class="tabular-nums" id="sale-total">Rp 0</span></div>
         <div class="pt-gutter-xs">
@@ -427,8 +427,10 @@ foreach ($buyers as $b) {
       var qty = Number(row.querySelector('.item-qty').value) || 0;
       var price = Number(row.querySelector('.item-price').value) || 0;
       var lineDiscountInput = row.querySelector('.item-discount');
-      var lineDiscount = Math.min(Math.max(0, Number(lineDiscountInput.value) || 0), qty * price);
-      var sub = Math.max(0, qty * price - lineDiscount);
+      // Diskon item adalah potongan per satuan: harga efektif × qty.
+      var unitDiscount = Math.min(Math.max(0, Number(lineDiscountInput.value) || 0), price);
+      var lineDiscount = unitDiscount * qty;
+      var sub = Math.max(0, (price - unitDiscount) * qty);
       subtotalTotal += qty * price;
       itemDiscountTotal += lineDiscount;
       row.querySelector('.item-subtotal').textContent = formatRupiah(sub);

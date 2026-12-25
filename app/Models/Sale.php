@@ -91,8 +91,9 @@ final class Sale
     /**
      * Simpan invoice baru beserta itemnya dalam satu transaksi (stok belum berubah).
      *
-     * Setiap item dapat punya diskon sendiri (Rp); selain itu ada diskon global
-     * per invoice. Total = subtotal - Σ diskon item - diskon global.
+     * Diskon item adalah potongan **per satuan** (Rp): harga efektif =
+     * harga satuan - diskon, baru dikalikan qty. Selain itu ada diskon global
+     * per invoice. Total = Σ((harga - diskon item) × qty) - diskon global.
      *
      * @param array<int,array{product_id:int, qty:int, unit_price:float, discount?:float}> $items
      */
@@ -127,16 +128,18 @@ final class Sale
 
             foreach ($items as $item) {
                 $qty = (int) $item['qty'];
-                $price = (float) $item['unit_price'];
-                $discount = min(max(0.0, (float) ($item['discount'] ?? 0)), $qty * $price);
+                $price = max(0.0, (float) $item['unit_price']);
+                $unitDiscount = min(max(0.0, (float) ($item['discount'] ?? 0)), $price);
+                $lineDiscount = $unitDiscount * $qty;
                 Database::insert('sale_items', [
                     'sale_id'       => $id,
                     'product_id'    => (int) $item['product_id'],
                     'qty'           => $qty,
                     'qty_delivered' => 0,
                     'unit_price'    => $price,
-                    'discount'      => $discount,
-                    'subtotal'      => $qty * $price - $discount,
+                    'unit_discount' => $unitDiscount,
+                    'discount'      => $lineDiscount,
+                    'subtotal'      => max(0.0, $qty * $price - $lineDiscount),
                 ]);
             }
 
@@ -193,16 +196,18 @@ final class Sale
             Database::execute('DELETE FROM sale_items WHERE sale_id = ?', [$id]);
             foreach ($items as $item) {
                 $qty = (int) $item['qty'];
-                $price = (float) $item['unit_price'];
-                $discount = min(max(0.0, (float) ($item['discount'] ?? 0)), $qty * $price);
+                $price = max(0.0, (float) $item['unit_price']);
+                $unitDiscount = min(max(0.0, (float) ($item['discount'] ?? 0)), $price);
+                $lineDiscount = $unitDiscount * $qty;
                 Database::insert('sale_items', [
                     'sale_id'       => $id,
                     'product_id'    => (int) $item['product_id'],
                     'qty'           => $qty,
                     'qty_delivered' => 0,
                     'unit_price'    => $price,
-                    'discount'      => $discount,
-                    'subtotal'      => $qty * $price - $discount,
+                    'unit_discount' => $unitDiscount,
+                    'discount'      => $lineDiscount,
+                    'subtotal'      => max(0.0, $qty * $price - $lineDiscount),
                 ]);
             }
 
@@ -237,14 +242,36 @@ final class Sale
         $subtotal = 0.0;
         $itemDiscount = 0.0;
         foreach ($items as $item) {
-            $gross = (int) $item['qty'] * (float) $item['unit_price'];
-            $lineDiscount = min(max(0.0, (float) ($item['discount'] ?? 0)), $gross);
+            $qty = max(0, (int) $item['qty']);
+            $price = max(0.0, (float) $item['unit_price']);
+            $gross = $qty * $price;
+            // Diskon item adalah potongan harga satuan, bukan potongan total baris.
+            $unitDiscount = min(max(0.0, (float) ($item['discount'] ?? 0)), $price);
             $subtotal += $gross;
-            $itemDiscount += $lineDiscount;
+            $itemDiscount += $unitDiscount * $qty;
         }
         $discount = min(max(0.0, $discount), max(0.0, $subtotal - $itemDiscount));
         $total = max(0.0, $subtotal - $itemDiscount - $discount);
         return [$subtotal, $itemDiscount, $total];
+    }
+
+    /**
+     * Diskon per satuan dari sebuah baris invoice.
+     *
+     * Baris lama (sebelum revisi diskon per unit) hanya menyimpan total diskon
+     * baris; nilainya diturunkan dari `discount / qty` agar tetap tampil benar.
+     *
+     * @param array<string,mixed> $item
+     */
+    public static function unitDiscount(array $item): float
+    {
+        $qty = (int) ($item['qty'] ?? 0);
+        $stored = (float) ($item['unit_discount'] ?? 0);
+        if ($stored > 0) {
+            return $stored;
+        }
+        $lineDiscount = (float) ($item['discount'] ?? 0);
+        return ($qty > 0 && $lineDiscount > 0) ? $lineDiscount / $qty : 0.0;
     }
 
     /** Riwayat nota retur dari pembeli (termasuk draft & void). */

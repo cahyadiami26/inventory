@@ -56,7 +56,7 @@ $isPaid = (float) $sale['total_amount'] > 0 && $remaining <= 0;
       <th style="width: 9%;" class="num">Qty</th>
       <th style="width: 9%;">Satuan</th>
       <th style="width: 15%;" class="num">Harga</th>
-      <th style="width: 12%;" class="num">Diskon</th>
+      <th style="width: 12%;" class="num">Diskon / Unit</th>
       <th style="width: 15%;" class="num">Subtotal</th>
     </tr>
   </thead>
@@ -69,7 +69,8 @@ $isPaid = (float) $sale['total_amount'] > 0 && $remaining <= 0;
         <td class="num"><?= num_id($it['qty']) ?></td>
         <td><?= e($it['unit_symbol'] ?? '') ?></td>
         <td class="num"><?= rupiah($it['unit_price']) ?></td>
-        <td class="num"><?= (float) ($it['discount'] ?? 0) > 0 ? rupiah($it['discount']) : '—' ?></td>
+        <?php $unitDiscount = \App\Models\Sale::unitDiscount($it); ?>
+        <td class="num"><?= $unitDiscount > 0 ? rupiah($unitDiscount) : '—' ?></td>
         <td class="num strong"><?= rupiah($it['subtotal']) ?></td>
       </tr>
     <?php endforeach; ?>

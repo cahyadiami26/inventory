@@ -54,7 +54,7 @@ final class SaleController extends Controller
                 'product_id' => (int) $it['product_id'],
                 'qty'        => (int) $it['qty'],
                 'unit_price' => (float) $it['unit_price'],
-                'discount'   => (float) ($it['discount'] ?? 0),
+                'discount'   => Sale::unitDiscount($it),
             ], Sale::items($editId));
         }
         if ($editing !== null && $form['old'] === []) {
@@ -292,9 +292,10 @@ final class SaleController extends Controller
 
     /**
      * Baca item invoice dari form (array product_id[], qty[], unit_price[]).
+     * Diskon item dibaca sebagai potongan **per satuan** (Rp), bukan total baris.
      * Baris tanpa barang dipilih diabaikan.
      *
-     * @return array{0:array<int,array{product_id:int,qty:int,unit_price:float}>,1:array<string,string>}
+     * @return array{0:array<int,array{product_id:int,qty:int,unit_price:float,discount:float}>,1:array<string,string>}
      */
     private function parseItems(Request $request): array
     {
@@ -334,8 +335,16 @@ final class SaleController extends Controller
                 $errors['items'] = 'Diskon item tidak valid.';
                 continue;
             }
-            if ((float) $discountRaw > $qty * (float) $priceRaw + 0.0001) {
-                $errors['items'] = 'Diskon item tidak boleh melebihi subtotal baris (qty x harga).';
+            if ((float) $discountRaw > (float) $priceRaw + 0.0001) {
+                // Simpan baris apa adanya agar isian pengguna tidak hilang saat
+                // form ditampilkan ulang; error tetap mencegah penyimpanan.
+                $items[] = [
+                    'product_id' => $productId,
+                    'qty'        => $qty,
+                    'unit_price' => (float) $priceRaw,
+                    'discount'   => (float) $discountRaw,
+                ];
+                $errors['items'] = 'Diskon per item tidak boleh melebihi harga satuan barang.';
                 continue;
             }
             $seen[$productId] = true;

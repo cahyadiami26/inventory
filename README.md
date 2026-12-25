@@ -8,7 +8,7 @@ Sistem inventory dan penjualan untuk usaha retail & grosir, dibangun dengan **PH
 - **Master data**: barang/SKU, kategori, satuan, supplier, buyer (retail/grosir + limit kredit + sales person default), sales person, pengguna, pengaturan perusahaan & komisi.
 - **Pembelian**: Purchase Order (belum menambah stok) → Penerimaan Barang (bisa parsial) → mutasi stok IN → hutang & pembayaran.
 - **Penjualan**: Invoice → Surat Jalan (tanpa harga, bisa parsial) → mutasi stok OUT → piutang & pembayaran.
-- **Diskon invoice dua tingkat**: diskon **per item** (barang tertentu saja) dan/atau **global per invoice**; total, cetak, dan laporan mengikuti nilai netto.
+- **Diskon invoice dua tingkat**: diskon **per item** (potongan per satuan — mengurangi harga satuan sebelum dikali qty) dan/atau **global per invoice**; total, cetak, dan laporan mengikuti nilai netto.
 - **Retur dua arah**: Retur ke Supplier (RTS, dari PO/Penerimaan Barang) dan Retur dari Pembeli (RTP, dari Invoice/SJ) — draft → posting → void, qty dibatasi sisa, nilai mengurangi hutang/piutang, stok otomatis, penyelesaian kredit atau kas (`cash_refund`), nota cetak A4, dan laporan retur.
 - **Sales person & komisi 5 mode**: `cash`, `accrual`, `on_paid`, `per_invoice` (persentase per invoice), dan `per_invoice_fixed` (**nominal Rp per invoice**, global atau manual) — rate/nominal di-snapshot per invoice, rekap & rincian komisi + CSV.
 - **Keuangan**: `payments` terpusat (cash/transfer/qris, full/DP/cicilan) + `cash_transactions` (termasuk kas retur `retur_pembelian` / `retur_penjualan`).

@@ -393,3 +393,16 @@ Status legenda: ✅ selesai · 🚧 sedang berjalan · ⏳ belum mulai
 - Semua route cetak diuji: pratinjau **HTTP 200** + tombol Kembali/Cetak/Unduh; `format=pdf` → `application/pdf`, header `%PDF-`, ukuran ±26–34 KB; `download=1` → `Content-Disposition: attachment` (mis. `Penerimaan-Barang-PB-202612-001.pdf`).
 - PDF invoice, penerimaan barang, surat jalan, retur pembeli/supplier, laporan pembelian/komisi, kartu stok, dan penyesuaian stok diperiksa secara visual (render halaman) — layout konsisten, tidak ada kolom terpotong, surat jalan tetap **tanpa harga**.
 - Lint PHP 124 file (termasuk vendor) → **0 error**.
+
+## Revisi — diskon per item menjadi potongan per satuan ✅
+
+**Tanggal:** 2026-12-17
+
+- Kolom form invoice berubah menjadi **Diskon / Unit (Rp)**; nilai dibaca sebagai potongan **per satuan**, bukan total baris.
+- Rumus baru: `subtotal = Σ(qty × harga satuan)`, `item_discount = Σ(qty × diskon per unit)`, `subtotal baris = (harga satuan − diskon per unit) × qty`, lalu diskon invoice/global dikurangkan dari total.
+- Contoh: harga Rp 10.000, qty 5, diskon Rp 1.000 → subtotal baris **Rp 45.000** (sebelumnya Rp 49.000).
+- Penyimpanan: kolom baru `sale_items.unit_discount` (per satuan); `sale_items.discount` tetap menyimpan total diskon baris (`unit_discount × qty`) agar laporan/PDF/retur lama tetap kompatibel. Migrasi `2026_12_04_diskon_per_unit.sql` mengisi `unit_discount` data lama dari `discount / qty` tanpa mengubah total historis.
+- Validasi: diskon per item maksimal sebesar harga satuan; baris yang ditolak tetap ditampilkan kembali di form (tidak hilang).
+- Retur pembeli memakai `qty retur × unit_discount` untuk porsi diskon item; porsi diskon global tetap proporsional.
+- Detail invoice & PDF invoice menampilkan kolom **Diskon / Unit**; ringkasan tetap menampilkan total **Diskon Item**.
+- Pengujian: invoice 5 × Rp 10.000 diskon Rp 1.000 + global Rp 500 → `subtotal 50.000`, `item_discount 5.000`, `total 44.500`; edit menjadi qty 4 diskon Rp 1.500 → total Rp 34.000; retur 2 unit → nilai Rp 17.000; diskon 10.001 > harga 10.000 ditolak dengan pesan dan isian dipertahankan; migrasi data lama 5.000/5 → `unit_discount` 1.000.

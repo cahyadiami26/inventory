@@ -116,7 +116,7 @@ foreach ($items as $it) {
               <th class="text-right">Terkirim</th>
               <th class="text-right">Sisa</th>
               <th class="text-right">Harga Satuan</th>
-              <th class="text-right">Diskon Item</th>
+              <th class="text-right">Diskon / Unit</th>
               <th class="text-right">Subtotal</th>
             </tr>
           </thead>
@@ -134,7 +134,8 @@ foreach ($items as $it) {
                 <td class="text-right tabular-nums <?= (int) $it['qty_delivered'] > 0 ? 'text-light-secondary font-label' : 'text-light-on-surface-variant' ?>"><?= num_id($it['qty_delivered']) ?></td>
                 <td class="text-right tabular-nums <?= $rem > 0 ? 'text-warning font-label' : 'text-light-on-surface-variant' ?>"><?= num_id($rem) ?></td>
                 <td class="text-right tabular-nums"><?= rupiah($it['unit_price']) ?></td>
-                <td class="text-right tabular-nums <?= (float) ($it['discount'] ?? 0) > 0 ? 'text-light-error' : 'text-light-on-surface-variant' ?>"><?= (float) ($it['discount'] ?? 0) > 0 ? '− ' . rupiah($it['discount']) : '—' ?></td>
+                <?php $unitDiscount = \App\Models\Sale::unitDiscount($it); ?>
+                <td class="text-right tabular-nums <?= $unitDiscount > 0 ? 'text-light-error' : 'text-light-on-surface-variant' ?>"><?= $unitDiscount > 0 ? '− ' . rupiah($unitDiscount) : '—' ?></td>
                 <td class="text-right tabular-nums"><?= rupiah($it['subtotal']) ?></td>
               </tr>
             <?php endforeach; ?>

@@ -155,7 +155,7 @@ Dua arah retur memakai pola yang sama: **draft → posted → (opsional) void**,
 | Menu | *Retur* → tab **Ke Supplier** (`purchase-returns`) | *Retur* → tab **Dari Pembeli** (`returns`, detail `sale-returns.show`) |
 | Sumber | PO yang sudah diterima | Invoice yang sudah dikirim (SJ) |
 | Batas qty | qty diterima − qty sudah diretur (posted) | qty dikirim − qty sudah diretur (posted) |
-| Nilai baris | `qty × harga beli` (diskon header PO proporsional) | `qty × harga jual − porsi diskon item − porsi diskon invoice` |
+| Nilai baris | `qty × harga beli` (diskon header PO proporsional) | `qty × (harga jual − diskon per unit) − porsi diskon invoice` |
 | Stok saat posting | **keluar** (`purchase_return`) | **masuk** hanya kondisi `good` (`sale_return`); `damaged` tidak menambah stok |
 | Dampak tagihan | `purchases.return_amount` naik → hutang netto turun | `sales.return_amount` naik → piutang netto turun |
 | Penyelesaian | `supplier_credit` (kredit) atau `cash_refund` (kas **masuk** `retur_pembelian`) | `buyer_credit` (kredit) atau `cash_refund` (kas **keluar** `retur_penjualan`) |
@@ -170,19 +170,24 @@ Dua arah retur memakai pola yang sama: **draft → posted → (opsional) void**,
 
 Invoice mendukung **dua tingkat diskon** yang bisa dipakai bersamaan:
 
-1. **Diskon per item** — kolom `Diskon Item (Rp)` di setiap baris form invoice (`sale_items.discount`). Baris lain boleh 0, jadi sebagian barang saja bisa didiskon.
+1. **Diskon per item (per satuan)** — kolom `Diskon / Unit (Rp)` di setiap baris form invoice. Nilai ini **mengurangi harga satuan lebih dulu**, baru dikalikan qty: `(harga satuan − diskon per unit) × qty`. Baris lain boleh 0, jadi sebagian barang saja bisa didiskon.
 2. **Diskon invoice/global** — satu nilai `Rp` untuk seluruh invoice (`sales.discount`, input form bernama `invoice_discount` agar tidak bentrok dengan array `discount[]`).
 
 ```
+harga efektif   = harga satuan − diskon per unit      (diskon ≤ harga satuan)
 subtotal        = Σ (qty × harga satuan)
-item_discount   = Σ diskon baris            (maksimal qty × harga baris)
-discount        = diskon invoice/global     (maksimal subtotal − item_discount)
+item_discount   = Σ (qty × diskon per unit)
+discount        = diskon invoice/global               (maksimal subtotal − item_discount)
 total_amount    = subtotal − item_discount − discount
 ```
 
+Contoh: harga Rp 10.000, qty 5, diskon per unit Rp 1.000 → `(10.000 − 1.000) × 5 = 45.000` (bukan `50.000 − 1.000`).
+
 - `Sale::calculateTotals()` adalah satu-satunya tempat rumus ini; dipakai saat create, update, dan uji.
-- Validasi: diskon baris tidak boleh melebihi subtotal baris; diskon global dibatasi sisa setelah diskon item (tidak pernah membuat total negatif).
-- Diskon tersimpan per baris (`sale_items.discount`) sehingga **retur** bisa menghitung porsi diskon proporsional per item; totalnya diringkas di `sales.item_discount` & `sales.discount`.
+- Validasi: diskon per item tidak boleh melebihi **harga satuan**; diskon global dibatasi sisa setelah diskon item (tidak pernah membuat total negatif).
+- Penyimpanan: `sale_items.unit_discount` = diskon per satuan, `sale_items.discount` = total diskon baris (`unit_discount × qty`), `sale_items.subtotal` = `(unit_price − unit_discount) × qty`; ringkasan di `sales.item_discount` & `sales.discount`.
+- **Retur** memakai `unit_discount × qty retur` sebagai porsi diskon item (bukan lagi membagi total diskon baris), lalu porsi diskon global dialokasikan proporsional.
+- Data invoice lama tetap aman: migrasi `2026_12_04_diskon_per_unit.sql` mengisi `unit_discount` dari `discount / qty` tanpa mengubah total historis.
 - Tampil di form invoice (ringkasan Subtotal / Diskon Item / Diskon Invoice / Total), detail invoice, cetak invoice, laporan penjualan/piutang (nilai netto setelah retur), dan CSV.
 
 ## 13. Sales Person & Komisi (5 Mode)
