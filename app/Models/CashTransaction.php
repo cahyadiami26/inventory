@@ -8,8 +8,8 @@ use App\Core\Database;
 
 final class CashTransaction
 {
-    /** Kategori transaksi otomatis (dari pembayaran). */
-    public const AUTO_CATEGORIES = ['penjualan', 'pembelian'];
+    /** Kategori transaksi otomatis (dari pembayaran & komisi). */
+    public const AUTO_CATEGORIES = ['penjualan', 'pembelian', 'komisi'];
 
     /** Kategori transaksi manual yang dapat dipilih pengguna. */
     public const MANUAL_CATEGORIES = ['operasional', 'gaji', 'transport', 'modal', 'lainnya'];
@@ -19,6 +19,7 @@ final class CashTransaction
         return [
             'penjualan'   => 'Penjualan',
             'pembelian'   => 'Pembelian',
+            'komisi'      => 'Komisi Sales',
             'operasional' => 'Operasional',
             'gaji'        => 'Gaji',
             'transport'   => 'Transport',
@@ -38,6 +39,7 @@ final class CashTransaction
         return match ($category) {
             'penjualan'   => 'success',
             'pembelian'   => 'primary',
+            'komisi'      => 'warning',
             'modal'       => 'warning',
             default       => 'neutral',
         };

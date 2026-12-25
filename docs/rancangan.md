@@ -73,7 +73,7 @@ Catatan desain:
 | `print.invoice`, `print.receipt`, `print.delivery`, `print.report`, `print.stock-card`, `print.stock-adjustment`, `reports`, `reports.export` | Dokumen Cetak PDF (dompdf) & Laporan (+CSV) | 6 ✅ |
 | `returns`, `sale-returns` (+ `.create/.store/.show/.post/.void/.settle/.delete`), `purchase-returns` (+ `.create/.store/.show/.post/.void/.settle/.delete`), `print.sale-return`, `print.purchase-return`, `reports` tab **Retur** | Retur ke Supplier (RTS) & Retur dari Pembeli (RTP) | 7 ✅ |
 | `sales` (diskon per item + diskon invoice), `print.invoice` (kolom diskon per item) | Diskon Invoice: per item **atau** global | 7b ✅ |
-| `sales-persons` (+ `.store/.update/.delete`), `settings` (blok komisi), `reports` tab **Komisi Sales**, `reports.export?tab=commissions` | Master Sales Person & Mesin Komisi (4 mode) | 8 ✅ |
+| `sales-persons` (+ `.store/.update/.delete`), `settings` (blok komisi), `reports` tab **Komisi Sales**, `reports.export?tab=commissions`, `commissions` (daftar/status), `commissions.create/.store/.show/.delete`, `print.commission` | Master Sales Person, Mesin Komisi (5 mode) & Pembayaran Komisi per Invoice | 8 ✅ |
 | `settings` (nominal komisi global), `sales` (input nominal manual), `reports` tab **Komisi Sales** (kolom nominal) | Mode Komisi **Nominal per invoice** (bukan persentase) | 8b ✅ |
 
 Menu di `config/menu.php` sudah memuat semua item; item dengan `enabled: false` menampilkan halaman placeholder sampai batch-nya diaktifkan.

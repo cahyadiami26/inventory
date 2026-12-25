@@ -18,6 +18,7 @@ use App\Controllers\AuthController;
 use App\Controllers\BuyerController;
 use App\Controllers\CashController;
 use App\Controllers\CategoryController;
+use App\Controllers\CommissionController;
 use App\Controllers\DeliveryController;
 use App\Controllers\PaymentController;
 use App\Controllers\PrintController;
@@ -162,6 +163,13 @@ return [
     'purchase-returns.void' => ['methods' => ['POST'], 'handler' => [PurchaseReturnController::class, 'void'], 'perm' => 'returns.post'],
     'purchase-returns.settle' => ['methods' => ['POST'], 'handler' => [PurchaseReturnController::class, 'settle'], 'perm' => 'returns.post'],
     'purchase-returns.delete' => ['methods' => ['POST'], 'handler' => [PurchaseReturnController::class, 'delete'], 'perm' => 'returns.manage'],
+
+    'commissions' => ['methods' => ['GET'], 'handler' => [CommissionController::class, 'index'], 'perm' => 'commissions.view'],
+    'commissions.create' => ['methods' => ['GET'], 'handler' => [CommissionController::class, 'create'], 'perm' => 'commissions.manage'],
+    'commissions.store' => ['methods' => ['POST'], 'handler' => [CommissionController::class, 'store'], 'perm' => 'commissions.manage'],
+    'commissions.show' => ['methods' => ['GET'], 'handler' => [CommissionController::class, 'show'], 'perm' => 'commissions.view'],
+    'commissions.delete' => ['methods' => ['POST'], 'handler' => [CommissionController::class, 'delete'], 'perm' => 'commissions.manage'],
+    'print.commission' => ['methods' => ['GET'], 'handler' => [CommissionController::class, 'printPayout'], 'perm' => 'commissions.view'],
 
     'sales-persons' => ['methods' => ['GET'], 'handler' => [SalesPersonController::class, 'index'], 'perm' => 'salespersons.view'],
     'sales-persons.store' => ['methods' => ['POST'], 'handler' => [SalesPersonController::class, 'store'], 'perm' => 'salespersons.manage'],

@@ -406,3 +406,16 @@ Status legenda: ✅ selesai · 🚧 sedang berjalan · ⏳ belum mulai
 - Retur pembeli memakai `qty retur × unit_discount` untuk porsi diskon item; porsi diskon global tetap proporsional.
 - Detail invoice & PDF invoice menampilkan kolom **Diskon / Unit**; ringkasan tetap menampilkan total **Diskon Item**.
 - Pengujian: invoice 5 × Rp 10.000 diskon Rp 1.000 + global Rp 500 → `subtotal 50.000`, `item_discount 5.000`, `total 44.500`; edit menjadi qty 4 diskon Rp 1.500 → total Rp 34.000; retur 2 unit → nilai Rp 17.000; diskon 10.001 > harga 10.000 ditolak dengan pesan dan isian dipertahankan; migrasi data lama 5.000/5 → `unit_discount` 1.000.
+
+## Fitur baru — pembayaran komisi sales per invoice ✅
+
+**Tanggal:** 2026-12-17
+
+- Tabel baru `commission_payouts` + `commission_payout_items` (migrasi `2026_12_05_pembayaran_komisi.sql`, aman diulang).
+- Halaman **Komisi Sales** (`commissions`): kartu ringkasan (total komisi, sudah dibayar, sisa, kelebihan bayar), filter sales/status/periode/pencarian, **status komisi per invoice**, **sisa per invoice**, dan riwayat pembayaran.
+- Form **Catat Pembayaran Komisi** (`commissions.create/store`, permission `commissions.manage`): pilih sales person, daftar invoice dengan sisa komisi, nominal default sisa (bisa diubah untuk pembayaran sebagian), tanggal, catatan, total live.
+- Nomor dokumen `KOM-YYYYMM-###`; satu dokumen dapat mencakup banyak invoice. Validasi kepemilikan invoice, nominal ≤ sisa, minimal satu invoice, dan minimum payout dari Pengaturan.
+- Pembayaran otomatis menjadi **kas keluar** kategori `komisi`; hapus pembayaran mengoreksi kas. Invoice dengan pembayaran komisi tidak bisa diubah/dihapus.
+- Struk PDF **Bukti Pembayaran Komisi** (`print.commission`) memakai dompdf + toolbar pratinjau PDF; berisi rincian komisi invoice, pembayaran sebelumnya, pembayaran ini, sisa, total, dan tanda tangan.
+- Menu sidebar baru **Komisi Sales**; permission `commissions.view` (lihat/cetak) dan `commissions.manage` (catat/hapus).
+- Pengujian: invoice cash 2% (komisi 29.000) dibayar sebagian 10.000 + invoice nominal 5.000 → `KOM-202612-001` total 15.000, status invoice *Dibayar Sebagian* dengan sisa 19.000, kas keluar 15.000; pelunasan 19.000 → status *Sudah Dibayar*; hapus pembayaran mengembalikan status & kas; nominal 30.000 > sisa ditolak; sales role dapat melihat/mencetak tetapi form bayar 403; PDF 1 halaman berhasil dirender.

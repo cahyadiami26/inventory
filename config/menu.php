@@ -20,6 +20,7 @@ return [
             ['label' => 'Hutang & Piutang', 'icon' => 'account_balance_wallet', 'route' => 'payments', 'perm' => 'payments.view', 'enabled' => true, 'icon_color' => 'warning'],
             ['label' => 'Arus Kas', 'icon' => 'payments', 'route' => 'cash', 'perm' => 'cash.view', 'enabled' => true, 'icon_color' => 'secondary'],
             ['label' => 'Retur', 'icon' => 'assignment_return', 'route' => 'returns', 'perm' => 'returns.view', 'enabled' => true, 'icon_color' => 'warning'],
+            ['label' => 'Komisi Sales', 'icon' => 'price_check', 'route' => 'commissions', 'perm' => 'commissions.view', 'enabled' => true, 'icon_color' => 'secondary'],
         ],
     ],
     [

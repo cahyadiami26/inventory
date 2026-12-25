@@ -324,7 +324,25 @@ foreach ($items as $it) {
             <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Dasar (<?= e(\App\Services\CommissionService::baseLabel($sale['commission_base'] ?? ($commission['base'] ?? 'net'))) ?>)</span><span class="tabular-nums"><?= rupiah(\App\Services\CommissionService::baseForSale($sale)) ?></span></div>
           <?php endif; ?>
           <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Netto diterima</span><span class="tabular-nums"><?= rupiah($netto) ?></span></div>
+          <?php
+          $commissionPaid = (float) ($commissionPaid ?? 0);
+          $commissionRemaining = max(0, $earned - $commissionPaid);
+          $commissionStatus = \App\Models\CommissionPayout::invoiceStatus($earned, $commissionPaid);
+          ?>
           <div class="flex items-center justify-between font-title text-title-md pt-gutter-sm border-t border-light-outline-variant text-light-secondary"><span>Komisi</span><span class="tabular-nums"><?= rupiah($earned) ?></span></div>
+          <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Sudah dibayar</span><span class="tabular-nums"><?= rupiah($commissionPaid) ?></span></div>
+          <div class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant"><span>Sisa komisi</span><span class="tabular-nums <?= $commissionRemaining > 0 ? 'text-warning font-label' : '' ?>"><?= rupiah($commissionRemaining) ?></span></div>
+          <div><?= status_badge(\App\Models\CommissionPayout::statusLabel($commissionStatus), \App\Models\CommissionPayout::statusTone($commissionStatus)) ?></div>
+          <a href="<?= url('commissions', ['q' => $sale['invoice_no']]) ?>" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary hover:underline">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">price_check</span>
+            Lihat status pembayaran komisi
+          </a>
+          <?php if (($canManageCommission ?? false) && $commissionRemaining > 0): ?>
+            <a href="<?= url('commissions.create', ['sales_person_id' => (int) $sale['sales_person_id'], 'sale_id' => (int) $sale['id']]) ?>" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">payments</span>
+              <span class="font-label text-label-md">Catat Pembayaran Komisi</span>
+            </a>
+          <?php endif; ?>
           <?php if (($sale['commission_mode'] ?? '') === 'on_paid' && $sale['payment_status'] !== 'paid'): ?>
             <p class="font-body text-body-sm text-light-on-surface-variant">Mode <em>Saat lunas</em>: komisi baru diakui setelah invoice lunas.</p>
           <?php endif; ?>

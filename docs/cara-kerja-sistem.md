@@ -113,6 +113,7 @@ Semua dokumen memakai **CSS print A4** (tombol Cetak / Ctrl+P, tanpa library PDF
 | **Invoice Penjualan** | `print.invoice&id=` | detail invoice (`sales.show`) | kop perusahaan, No. Invoice, tanggal & jatuh tempo, data buyer, tipe harga, status bayar/kirim, tabel item + harga satuan + subtotal, Subtotal / Diskon / Total Tagihan / Sudah Dibayar / **Sisa Tagihan**, riwayat pembayaran (`PAY-…`), catatan, tanda tangan |
 | **Bukti Penerimaan Barang** | `print.receipt&id=` | detail Penerimaan Barang (`receipts.show`) | judul **BUKTI PENERIMAAN BARANG**, No. Penerimaan, tanggal terima, No. PO referensi, data supplier, tabel Qty Dipesan vs **Qty Diterima Sekarang** + total diterima s/d sekarang, kondisi ("Sisa pesanan N (menyusul)" / "Lengkap"), tanda tangan Pengirim/Kurir – Penerima (Staf Gudang) – Mengetahui (Admin/Owner) |
 | **Surat Jalan** | `print.delivery&id=` | detail surat jalan (`deliveries.show`) | judul **SURAT JALAN / BUKTI PENGIRIMAN BARANG**, No. SJ, tanggal kirim, invoice referensi, buyer & alamat kirim, supir & kendaraan, tabel **qty dikirim tanpa harga jual**, catatan "Barang telah diterima dalam kondisi baik dan cukup", tanda tangan Bagian Gudang – Supir/Kurir – Penerima (Buyer) |
+| **Bukti Pembayaran Komisi** | `print.commission&id=` | detail pembayaran komisi (`commissions.show`) | kop perusahaan, No. `KOM-…`, tanggal bayar, sales person, rincian komisi per invoice (komisi, dibayar sebelumnya, dibayar ini, sisa), total dibayar, sisa komisi, catatan, tanda tangan Admin/Keuangan & Sales Person |
 
 Selain halaman cetak khusus, halaman detail (invoice, Penerimaan Barang, surat jalan, penyesuaian stok, kartu stok) juga bisa dicetak langsung lewat `window.print()` — sidebar & header aplikasi disembunyikan otomatis saat dicetak.
 
@@ -194,7 +195,7 @@ Contoh: harga Rp 10.000, qty 5, diskon per unit Rp 1.000 → `(10.000 − 1.000)
 
 - Master **Sales Person** (`sales-persons`): kode (`SP-001`), nama, telepon/email, `default_rate` (%), status aktif, opsional terhubung ke akun user. Buyer bisa punya sales person default (`buyers.sales_person_id`); invoice memakai sales person dari buyer bila form tidak memilih.
 - **Waterfall rate** saat invoice dibuat: rate khusus invoice (bila diizinkan) → `sales_persons.default_rate` → `commission_rate_default` di Pengaturan. Semua snapshot disimpan di invoice (`commission_mode`, `commission_rate`, `commission_base`, `commission_source`) sehingga perubahan setting **tidak** mengubah invoice lama.
-- **Empat mode** (dipilih di *Pengaturan → Komisi Sales*):
+- **Lima mode** (dipilih di *Pengaturan → Komisi Sales*):
 
 | Mode | Dasar komisi | Kapan diakui |
 |---|---|---|
@@ -208,6 +209,23 @@ Contoh: harga Rp 10.000, qty 5, diskon per unit Rp 1.000 → `(10.000 − 1.000)
 - **Mode nominal per invoice** memakai nominal global `commission_fixed_default`; bila `commission_allow_invoice_override` aktif, form invoice menampilkan kolom **Komisi Nominal Invoice (Rp)** yang boleh diisi manual (kosong = nominal global). Snapshot nominal disimpan di `sales.commission_fixed` dan komisi langsung diakui penuh saat invoice terbit (tidak menunggu pembayaran, tidak dikurangi retur). Nominal 0 berarti tanpa komisi; pembulatan `commission_round_to` tetap berlaku.
 - **Pengaturan komisi** (8 key): `commission_enabled`, `commission_mode`, `commission_rate_default`, `commission_fixed_default`, `commission_base`, `commission_round_to`, `commission_allow_invoice_override`, `commission_min_payout` — bisa diubah tanpa mengubah kode.
 - `CommissionService` menyediakan `recap()` (rekap per sales), `detail()` (rincian invoice), `earnedForSale()`, `baseForSale()`, `netTotal()`. Laporan **Komisi Sales** (`reports&tab=commissions`, CSV `reports.export?tab=commissions`) memakai service yang sama dengan blok komisi di detail invoice.
+
+### Pembayaran komisi sales
+
+- Menu **Komisi Sales** (`commissions`, permission `commissions.view`) menampilkan:
+  - ringkasan total komisi, sudah dibayar, sisa komisi, dan invoice kelebihan bayar;
+  - **status komisi per invoice**: `Belum Dibayar`, `Dibayar Sebagian`, `Sudah Dibayar`, atau `Kelebihan Bayar` (bila retur membuat komisi lebih kecil dari yang sudah dibayar);
+  - **sisa komisi per invoice** = `komisi invoice − Σ pembayaran komisi invoice tersebut`;
+  - riwayat pembayaran beserta tautan struk.
+- Form **Catat Pembayaran Komisi** (`commissions.create`, permission `commissions.manage`):
+  1. pilih sales person → daftar invoice yang masih punya sisa komisi;
+  2. isi tanggal, catatan, dan nominal per invoice (default = sisa; 0/kosong = tidak dibayar sekarang);
+  3. simpan → satu dokumen `KOM-YYYYMM-###` berisi banyak invoice.
+- Tabel: `commission_payouts` (header: nomor, sales person, tanggal, total, catatan) dan `commission_payout_items` (per invoice: komisi saat bayar, dibayar sebelumnya, nominal bayar, sisa setelah).
+- Validasi: invoice harus milik sales person terpilih, nominal ≤ sisa komisi, minimal satu invoice, dan total memenuhi `commission_min_payout` bila diisi.
+- Setiap pembayaran otomatis membuat **kas keluar** kategori `komisi` (`cash_transactions`, reference `commission_payout`). Menghapus pembayaran (koreksi, `commissions.manage`) juga menghapus kas keluar terkait.
+- Invoice yang sudah memiliki pembayaran komisi **tidak dapat diubah/dihapus** agar snapshot komisi tetap konsisten.
+- **Cetak struk/bukti**: `print.commission&id=` → PDF A4 *Bukti Pembayaran Komisi* (kop perusahaan, sales person, rincian invoice, komisi, dibayar sebelumnya, dibayar ini, sisa, total, catatan, tanda tangan). Pratinjau memakai toolbar PDF standar (`format=pdf`, `download=1`).
 
 ## 14. Keamanan Singkat
 

@@ -123,6 +123,12 @@ final class SaleController extends Controller
             'canPostReturn' => Auth::can('returns.post'),
             'commission' => CommissionService::settings(),
             'canSeeCommission' => Auth::can('commissions.view') || Auth::isOwnerOrAdmin(),
+            'canManageCommission' => Auth::can('commissions.manage'),
+            'commissionPaid' => (float) Database::fetchValue(
+                'SELECT COALESCE(SUM(amount), 0) FROM commission_payout_items WHERE sale_id = ?',
+                [$id],
+                0
+            ),
             'old' => $form['old'],
             'errors' => $form['errors'],
         ]);
@@ -197,7 +203,7 @@ final class SaleController extends Controller
             $this->redirectRoute('sales');
         }
         if (!Sale::delete($id)) {
-            $this->flash('error', 'Invoice ' . $sale['invoice_no'] . ' tidak dapat dihapus karena sudah ada surat jalan atau pembayaran.');
+            $this->flash('error', 'Invoice ' . $sale['invoice_no'] . ' tidak dapat dihapus karena sudah ada surat jalan, pembayaran, atau pembayaran komisi.');
             $this->redirectRoute('sales.show', ['id' => $id]);
         }
         ActivityLogger::log('sale.delete', 'Hapus invoice ' . $sale['invoice_no']);

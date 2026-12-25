@@ -8,7 +8,7 @@ use App\Core\Database;
 
 /**
  * Generator nomor dokumen berurutan per periode bulanan.
- * Contoh: PO-202612-001, PB-202612-001, INV-202612-001, SJ-202612-001, PAY-202612-001, ADJ-202612-001.
+ * Contoh: PO-202612-001, PB-202612-001, INV-202612-001, SJ-202612-001, PAY-202612-001, ADJ-202612-001, KOM-202612-001.
  */
 final class NumberSequence
 {

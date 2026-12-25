@@ -10,10 +10,10 @@ Sistem inventory dan penjualan untuk usaha retail & grosir, dibangun dengan **PH
 - **Penjualan**: Invoice → Surat Jalan (tanpa harga, bisa parsial) → mutasi stok OUT → piutang & pembayaran.
 - **Diskon invoice dua tingkat**: diskon **per item** (potongan per satuan — mengurangi harga satuan sebelum dikali qty) dan/atau **global per invoice**; total, cetak, dan laporan mengikuti nilai netto.
 - **Retur dua arah**: Retur ke Supplier (RTS, dari PO/Penerimaan Barang) dan Retur dari Pembeli (RTP, dari Invoice/SJ) — draft → posting → void, qty dibatasi sisa, nilai mengurangi hutang/piutang, stok otomatis, penyelesaian kredit atau kas (`cash_refund`), nota cetak A4, dan laporan retur.
-- **Sales person & komisi 5 mode**: `cash`, `accrual`, `on_paid`, `per_invoice` (persentase per invoice), dan `per_invoice_fixed` (**nominal Rp per invoice**, global atau manual) — rate/nominal di-snapshot per invoice, rekap & rincian komisi + CSV.
+- **Sales person & komisi 5 mode**: `cash`, `accrual`, `on_paid`, `per_invoice` (persentase per invoice), dan `per_invoice_fixed` (**nominal Rp per invoice**, global atau manual) — rate/nominal di-snapshot per invoice, rekap & rincian komisi + CSV, serta **pembayaran komisi per invoice** (status belum/sebagian/lunas, sisa komisi, bukti bayar PDF, otomatis kas keluar).
 - **Keuangan**: `payments` terpusat (cash/transfer/qris, full/DP/cicilan) + `cash_transactions` (termasuk kas retur `retur_pembelian` / `retur_penjualan`).
 - **Stok**: kartu stok `stock_movements` (IN/OUT/adjustment/retur dengan stock_before/after), `stock_adjustments` untuk opname.
-- **Dokumen cetak A4 (PDF)**: Invoice, Bukti Penerimaan Barang, Surat Jalan, Nota Retur ke Supplier, Nota Retur dari Pembeli — dirender **dompdf** (dipasang manual di `vendor/dompdf`, tanpa Composer), dengan pratinjau PDF + tombol **Kembali / Cetak / Unduh PDF** yang seragam di seluruh aplikasi.
+- **Dokumen cetak A4 (PDF)**: Invoice, Bukti Penerimaan Barang, Surat Jalan, Nota Retur ke Supplier, Nota Retur dari Pembeli, Bukti Pembayaran Komisi — dirender **dompdf** (dipasang manual di `vendor/dompdf`, tanpa Composer), dengan pratinjau PDF + tombol **Kembali / Cetak / Unduh PDF** yang seragam di seluruh aplikasi.
 - **Laporan**: 8 tab — Pembelian, Penjualan, Hutang, Piutang, Kas, Stok Barang, **Retur**, **Komisi Sales** — filter periode (bulanan/tahunan/rentang/semua) + supplier/buyer/kategori/arah retur/sales person, cetak A4, dan **ekspor CSV**.
 
 ## Struktur Proyek
@@ -35,9 +35,9 @@ Sistem inventory dan penjualan untuk usaha retail & grosir, dibangun dengan **PH
 │   ├── menu.php             # Menu sidebar + permission tiap item
 │   └── permissions.php      # Matriks RBAC (admin/owner/gudang/sales)
 ├── database/
-│   ├── schema.sql           # Skema lengkap (26 tabel)
+│   ├── schema.sql           # Skema lengkap (28 tabel)
 │   ├── seed.sql             # Seed pengaturan
-│   ├── migrations/          # Migrasi idempoten (diskon/retur/komisi, komisi nominal)
+│   ├── migrations/          # Migrasi idempoten (diskon/retur/komisi, komisi nominal, payout)
 │   └── install.php          # Installer web/CLI (schema + migrasi + akun default + data contoh)
 ├── vendor/dompdf/           # dompdf 3.1.6 + dependensi (manual, tanpa Composer)
 ├── public/assets/           # CSS hasil build Tailwind (offline, tanpa CDN)
@@ -105,7 +105,7 @@ vendor/dompdf/
 └── html5-php/            # parser HTML5 dompdf
 ```
 
-- Route cetak: `print.invoice`, `print.receipt`, `print.delivery`, `print.sale-return`, `print.purchase-return`, `print.report`, `print.stock-card`, `print.stock-adjustment`.
+- Route cetak: `print.invoice`, `print.receipt`, `print.delivery`, `print.sale-return`, `print.purchase-return`, `print.commission`, `print.report`, `print.stock-card`, `print.stock-adjustment`.
 - Halaman route menampilkan **pratinjau PDF** (toolbar Kembali / Cetak / Unduh PDF).
 - `?format=pdf` menyajikan PDF inline; tambah `&download=1` untuk mengunduh.
 - Template PDF ada di `app/Views/print/pdf/` dan memakai CSS yang kompatibel dengan dompdf (tabel, tanpa flexbox/grid).

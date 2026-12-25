@@ -165,6 +165,14 @@ final class Sale
             if ($returnCount > 0) {
                 throw new \RuntimeException('Invoice sudah memiliki nota retur sehingga tidak dapat diubah.');
             }
+            $commissionPaid = (int) Database::fetchValue(
+                'SELECT COUNT(*) FROM commission_payout_items WHERE sale_id = ?',
+                [$id],
+                0
+            );
+            if ($commissionPaid > 0) {
+                throw new \RuntimeException('Invoice sudah memiliki pembayaran komisi sehingga tidak dapat diubah.');
+            }
 
             [$subtotal, $itemDiscount, $total] = self::calculateTotals($items, (float) ($data['discount'] ?? 0));
             $alreadyPaid = PaymentService::totalPaid(PaymentService::TYPE_SALE, $id);
@@ -225,7 +233,8 @@ final class Sale
             0
         );
         $returns = (int) Database::fetchValue('SELECT COUNT(*) FROM sale_returns WHERE sale_id = ?', [$id], 0);
-        if ($deliveries > 0 || $payments > 0 || $returns > 0) {
+        $commissionPayouts = (int) Database::fetchValue('SELECT COUNT(*) FROM commission_payout_items WHERE sale_id = ?', [$id], 0);
+        if ($deliveries > 0 || $payments > 0 || $returns > 0 || $commissionPayouts > 0) {
             return false;
         }
         Database::execute('DELETE FROM sales WHERE id = ?', [$id]);
